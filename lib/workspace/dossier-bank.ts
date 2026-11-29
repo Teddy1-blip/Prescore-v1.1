@@ -62,23 +62,34 @@ export function withDossierSources(bank:AnalysisResult, rows:SourceRow[]):Analys
   const hasRealBankMetrics=Boolean(bank.metricsV2 &&
     !bank.warnings?.includes(ACCOUNT_51_FALLBACK_WARNING) &&
     !bank.warnings?.includes(BANK_XLSX_ADAPTER_WARNING));
-  const xlsxPeriods=rows.flatMap(row=>row.payload.bankXlsxReview?.verifiedForAnalysis
-    ?row.payload.bankXlsxReview.sheets.filter(s=>s.entries?.length&&s.account&&s.periodFrom&&s.periodTo)
-      .map(s=>({account:s.account!,from:s.periodFrom!,to:s.periodTo!}))
-    :[]);
-  const xlsxOverlap=xlsxPeriods.some((period,index)=>xlsxPeriods.slice(index+1)
-    .some(other=>period.account===other.account&&period.from<=other.to&&other.from<=period.to));
-  const xlsxInputs=!hasRealBankMetrics&&!xlsxOverlap
-    ? rows.flatMap(row=>row.payload.bankXlsxReview?.verifiedForAnalysis&&row.payload.bankXlsxReview.sheets.some(s=>s.entries?.length)
-      ? bankXlsxToStatementInputs({
-          sheets:row.payload.bankXlsxReview.sheets,
-          companyInn:bank.companyInn,
-          companyName:bank.companyName,
-          fileName:row.payload.envelope.fileName??'bank.xlsx',
-          sourceId:row.id,
-          contentHash:row.payload.envelope.contentHash,
-        })
-      : [])
+  const verifiedXlsxRows=rows
+    .filter(row=>row.payload.bankXlsxReview?.verifiedForAnalysis&&row.payload.bankXlsxReview.sheets.some(s=>s.entries?.length))
+    .sort((a,b)=>(b.payload.envelope.receivedAt??'').localeCompare(a.payload.envelope.receivedAt??'')||b.id.localeCompare(a.id));
+  const seenAccountPeriods=new Map<string,Array<{from:string;to:string}>>();
+  let xlsxOverlapSkipped=false;
+  const selectedXlsxRows:SourceRow[]=[];
+  for(const row of verifiedXlsxRows){
+    const periods=row.payload.bankXlsxReview!.sheets
+      .filter(s=>s.entries?.length&&s.account&&s.periodFrom&&s.periodTo)
+      .map(s=>({account:s.account!,from:s.periodFrom!,to:s.periodTo!}));
+    const overlaps=periods.some(p=>(seenAccountPeriods.get(p.account)??[]).some(o=>p.from<=o.to&&o.from<=p.to));
+    if(overlaps){xlsxOverlapSkipped=true;continue;}
+    selectedXlsxRows.push(row);
+    for(const p of periods){
+      const list=seenAccountPeriods.get(p.account)??[];
+      list.push({from:p.from,to:p.to});
+      seenAccountPeriods.set(p.account,list);
+    }
+  }
+  const xlsxInputs=!hasRealBankMetrics
+    ? selectedXlsxRows.flatMap(row=>bankXlsxToStatementInputs({
+        sheets:row.payload.bankXlsxReview!.sheets,
+        companyInn:bank.companyInn,
+        companyName:bank.companyName,
+        fileName:row.payload.envelope.fileName??'bank.xlsx',
+        sourceId:row.id,
+        contentHash:row.payload.envelope.contentHash,
+      }))
     : [];
   const account51Inputs=!bank.metricsV2 && !xlsxInputs.length
     ? rows.flatMap(row=>{
@@ -130,6 +141,7 @@ export function withDossierSources(bank:AnalysisResult, rows:SourceRow[]):Analys
       ...(bank.warnings??[]).filter(w=>isAccount51Fallback||w!==ACCOUNT_51_FALLBACK_WARNING),
       ...computed.warnings,
       warningCode,
+      ...(xlsxOverlapSkipped?['BANK_XLSX_OVERLAP_LATEST_USED']:[]),
     ])];
     base={
       ...computed,

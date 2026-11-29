@@ -52,8 +52,11 @@ export function canonicalAsOf(input: CanonicalSavedInput): string {
   const a = input.analysis, p = input.companyProfile;
   const hasBank = Boolean(a.metricsV2 || a.sourceManifest?.bankStatements?.length);
   const sources = sourcesOf(input);
+  if (a.financingRequestV1?.receivedAt && !validDate(a.financingRequestV1.receivedAt.slice(0, 10))) {
+    throw new CanonicalUnavailable('SOURCE_DATES', 'INVALID_SOURCE_DATES');
+  }
   const contentRaw = [
-    ...(hasBank ? [a.periodTo] : []),
+    ...(hasBank ? [a.periodTo, a.periodFrom] : []),
     a.metricsV2?.period.to,
     a.creditHistory?.reportDate,
     a.creditPortfolioV1?.asOfDate,
@@ -71,17 +74,39 @@ export function canonicalAsOf(input: CanonicalSavedInput): string {
     ...(p?.externalFacts?.receipts ?? []).map(r => r.retrievedAt),
     ...sources.map(s => s.receivedAt),
   ];
-  const contentDates = contentRaw.filter((d): d is string => typeof d === 'string' && d.length > 0);
-  const receiptDates = receiptRaw.filter((d): d is string => typeof d === 'string' && d.length > 0);
+  const validDates = (values: Array<string | null | undefined>) =>
+    values.filter((d): d is string => typeof d === 'string' && d.length > 0 && validDate(d.slice(0, 10)));
+  const contentDates = validDates(contentRaw);
+  const receiptDates = validDates(receiptRaw);
   const allPresent = [...contentDates, ...receiptDates];
-  if (!allPresent.length && !hasBank && typeof a.createdAt === 'string' && a.createdAt.length > 0) allPresent.push(a.createdAt);
-  if (!allPresent.length || allPresent.some(d => !validDate(d.slice(0, 10)))) throw new CanonicalUnavailable('SOURCE_DATES', 'INVALID_SOURCE_DATES');
-  const periodInvalid = hasBank
-    ? (!validDate(a.periodFrom) || !validDate(a.periodTo) || a.periodFrom > a.periodTo)
-    : ((a.periodFrom && !validDate(a.periodFrom)) || (a.periodTo && !validDate(a.periodTo)) || (a.periodFrom && a.periodTo && a.periodFrom > a.periodTo));
-  if (periodInvalid || sources.some(s => s.periodFrom && s.periodTo && s.periodFrom > s.periodTo)) throw new CanonicalUnavailable('SOURCE_DATES', 'INVALID_SOURCE_DATES');
+  if (!allPresent.length && typeof a.createdAt === 'string' && a.createdAt.length > 0 && validDate(a.createdAt.slice(0, 10))) {
+    allPresent.push(a.createdAt);
+  }
+  if (!allPresent.length) throw new CanonicalUnavailable('SOURCE_DATES', 'INVALID_SOURCE_DATES');
+  if (hasBank && (!validDate(a.periodFrom) || !validDate(a.periodTo))) {
+    throw new CanonicalUnavailable('SOURCE_DATES', 'INVALID_SOURCE_DATES');
+  }
   const effective = contentDates.length ? contentDates : allPresent;
   return effective.map(d => d.slice(0, 10)).sort().at(-1)!;
+}
+
+function normalizeSourceEnvelopePeriods(sources: SourceEnvelope[]) {
+  for (const s of sources) {
+    if (s.periodFrom && !validDate(s.periodFrom.slice(0, 10))) {
+      s.periodFrom = null;
+      s.warnings = [...new Set([...(s.warnings ?? []), 'INVALID_SECONDARY_PERIOD_SKIPPED'])];
+    }
+    if (s.periodTo && !validDate(s.periodTo.slice(0, 10))) {
+      s.periodTo = null;
+      s.warnings = [...new Set([...(s.warnings ?? []), 'INVALID_SECONDARY_PERIOD_SKIPPED'])];
+    }
+    if (s.periodFrom && s.periodTo && s.periodFrom > s.periodTo) {
+      const tmp = s.periodFrom;
+      s.periodFrom = s.periodTo;
+      s.periodTo = tmp;
+      s.warnings = [...new Set([...(s.warnings ?? []), 'PERIOD_BOUNDS_NORMALIZED'])];
+    }
+  }
 }
 
 function clampIsoToCutoff(value: string, cutoff: string): string {
@@ -130,7 +155,14 @@ export function buildCanonicalCreditAnalysis(input: CanonicalSavedInput, experim
     const a = structuredClone(input.analysis), p = input.companyProfile ? structuredClone(input.companyProfile) : undefined;
     const financingCase = input.financingCase ? structuredClone(input.financingCase) : undefined;
     const scenarios = input.scenarios ? structuredClone(input.scenarios) : undefined;
-    const rawSources = sourcesOf(input);
+    if (a.periodFrom && a.periodTo && validDate(a.periodFrom) && validDate(a.periodTo) && a.periodFrom > a.periodTo) {
+      const tmp = a.periodFrom;
+      a.periodFrom = a.periodTo;
+      a.periodTo = tmp;
+      a.warnings = [...new Set([...(a.warnings ?? []), 'PERIOD_BOUNDS_NORMALIZED'])];
+    }
+    normalizeSourceEnvelopePeriods(sourcesOf({ analysis: a, companyProfile: p }));
+    const rawSources = sourcesOf({ analysis: a, companyProfile: p });
     const sourceObservations = rawSources.map(s => ({sourceId: s.sourceId, sourceType: s.sourceType, status: s.status, periodFrom: s.periodFrom ?? null, periodTo: s.periodTo ?? null, receivedAt: s.receivedAt}));
     if (!/^\d{10}(\d{2})?$/.test(a.companyInn) || p && p.inn !== a.companyInn || rawSources.some(s => s.companyInn !== a.companyInn)) throw new CanonicalUnavailable(stage, 'SOURCE_IDENTITY_MISMATCH');
     const bankStatements = a.sourceManifest?.bankStatements ?? [];

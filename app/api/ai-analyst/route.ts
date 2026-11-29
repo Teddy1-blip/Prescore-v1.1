@@ -5,7 +5,7 @@ import {getRuntime} from "../../../lib/platform/runtime";
 import { createHash } from "node:crypto";
 import { loadWorkspaceModelV1, readWorkspaceOperations } from "../../../lib/workspace/service.ts";
 import type { WorkspaceModelV1 } from "../../../lib/workspace/model.ts";
-import { AI_ANALYST_PROMPT_VERSION, AI_ANALYST_SYSTEM_PROMPT, ANALYST_QUESTIONS, analystTopic, type CanonicalAnalystContextV1, buildFinancialOnlyAnalystContext, buildLocalAnalystAnswer, buildSanitizedCreditContext, isFinancialAnalystQuestion } from "../../../lib/ai-credit-analyst";
+import { AI_ANALYST_PROMPT_VERSION, AI_ANALYST_SYSTEM_PROMPT, ANALYST_QUESTIONS, analystTopic, type CanonicalAnalystContextV1, buildBasicAnalystContext, buildBasicLocalAnalystAnswer, buildLocalAnalystAnswer, buildSanitizedCreditContext, sanitizeAnalystQuestion } from "../../../lib/ai-credit-analyst";
 import { readableAnalysis, requireApiUser, unauthorized } from "../api-auth";
 import { resolveAnalysisTier } from "../../../lib/entitlements";
 
@@ -15,6 +15,7 @@ type AiMessage = { id: string; role: "user" | "assistant"; content: string; crea
 
 const DEFAULT_DAILY_LIMIT = 30;
 const DEFAULT_MINUTE_LIMIT = 5;
+const PROHIBITED_CLAIM_RE = /вероятность одобрения\s*[:—-]?\s*\d|гарантированн\w* (?:лимит|одобрение)|банк\s+\S*\s*(?:точно )?одобрит|точно одобрит|кредит точно получите/i;
 
 async function runtime() {
   const env = getRuntime();
@@ -66,15 +67,16 @@ const fullUnavailable = "Полный кредитный анализ време
 function accessError(source: Awaited<ReturnType<typeof ownedContext>>) {
   if(source.state === "NOT_FOUND") return Response.json({error:"Анализ не найден в вашем кабинете"},{status:404});
   if("entitlement" in source && source.entitlement === "BASIC" && source.fullAvailability === "LOCKED") return Response.json({error:"Кредитный аналитик доступен в Prescore Full",locked:true,tier:"FREE"},{status:403});
-  if(source.state !== "READY_FULL" || !("full" in source) || !source.full || source.fullAvailability !== "READY" || source.entitlement !== "FULL") return Response.json({error:fullUnavailable},{status:503});
-  return null;
+  if(source.state === "READY_FULL" && "full" in source && source.full && source.fullAvailability === "READY" && source.entitlement === "FULL") return null;
+  if("basic" in source && source.basic && source.entitlement === "FULL") return null;
+  return Response.json({error:fullUnavailable},{status:503});
 }
 // Existing message IDs carry a context namespace. Old messages are preserved but cannot
 // enter a new context even when requests overlap. No schema change or destructive reset.
 function contextVersion(model: WorkspaceModelV1) {
   // Fingerprint the complete canonical snapshot locally, not a question-specific subset.
   // Operational counters are excluded; this digest is never sent to the provider.
-  const snapshot = {period:model.basic.analysis.period,sources:model.basic.sources,bankingFacts:model.basic.bankingFacts,full:model.full};
+  const snapshot = {period:model.basic.analysis.period,sources:model.basic.sources,bankingFacts:model.basic.bankingFacts,full:model.full ?? null};
   return "canonical-" + createHash("sha256").update(AI_ANALYST_PROMPT_VERSION+JSON.stringify(snapshot)).digest("hex");
 }
 export const dynamic = "force-dynamic";
@@ -86,18 +88,6 @@ function publicMessage(row: AiMessage) {
     return {...row,content:saved.text,evidence:saved.evidence};
   }
   return row;
-}
-
-// The provider can only prioritize existing evidence and a financially grounded report action.
-function analystChoices(raw:string, evidenceCount:number, actionCount:number): {firstEvidence:number|null;firstAction:number|null} {
-  const value:unknown=JSON.parse(raw);
-  if (!value || typeof value !== "object" || Object.keys(value).length!==2 || !("firstEvidence" in value) || !("firstAction" in value)) throw Error("AI_RESPONSE_INVALID");
-  const index=(n:unknown,count:number):number|null=>{
-    if(n===null)return null;
-    if(typeof n!=="number" || !Number.isSafeInteger(n) || n<0 || n>=count)throw Error("AI_RESPONSE_INVALID");
-    return n;
-  };
-  return {firstEvidence:index(value.firstEvidence,evidenceCount),firstAction:index(value.firstAction,actionCount)};
 }
 
 export async function GET(request: Request) {
@@ -163,27 +153,54 @@ export async function POST(request: Request) {
     if(!reservation[1].results.length)return Response.json({error:"Лимит вопросов временно исчерпан. Попробуйте позже."},{status:429});
     usageId=reservationId;
     request.signal.throwIfAborted();
-    const sanitized = buildSanitizedCreditContext(question, workspace);
-    const financialProjection = isFinancialAnalystQuestion(question)
-      ? buildFinancialOnlyAnalystContext(question, workspace, sanitized)
-      : null;
-    // Classify locally: user-pasted identifiers/documents and past assistant answers
-    // never become provider context. Only the financial projection can reach the provider.
+    const hasFull = Boolean(workspace.state === "READY_FULL" && workspace.full && workspace.fullAvailability === "READY");
+    const topic = analystTopic(question);
+    const isBoundary = topic === "boundary";
+    const sanitized = hasFull ? buildSanitizedCreditContext(question, workspace) : null;
+    const basicContext = hasFull ? null : buildBasicAnalystContext(question, workspace);
+    const contextPayload = sanitized ?? basicContext;
+    const contextLabel = hasFull ? "CanonicalAnalystContextV1" : "BasicAnalystContextV1";
+    const fallbackAnswer = () => hasFull ? buildLocalAnalystAnswer(question, workspace) : buildBasicLocalAnalystAnswer(question, workspace);
+    const userPrompt = sanitizeAnalystQuestion(question, workspace) || ANALYST_QUESTIONS[topic];
+
     let provider: ReturnType<typeof configuredProvider> = null;
-    try { provider = configuredProvider(); } catch { /* Invalid provider configuration uses the same canonical fallback. */ }
-    const generated = await generateWithFallback(financialProjection ? provider : null, [
+    let providerInitError: string | null = null;
+    try { provider = configuredProvider(); }
+    catch (err) { providerInitError = err instanceof Error ? err.message : String(err); }
+
+    const generated = await generateWithFallback(isBoundary ? null : provider, [
       {role:"system",content:AI_ANALYST_SYSTEM_PROMPT},
-      ...(financialProjection ? [{role:"system" as const,content:`Текущий FinancialOnlyAnalystContextV1:\n${JSON.stringify(financialProjection.context)}`}] : []),
-      {role:"user",content:ANALYST_QUESTIONS[analystTopic(question)]},
-    ], () => buildLocalAnalystAnswer(question, workspace),request.signal);
+      {role:"system",content:`Текущий ${contextLabel}:\n${JSON.stringify(contextPayload)}`},
+      {role:"user",content:userPrompt},
+    ], fallbackAnswer, request.signal);
     request.signal.throwIfAborted();
-    let firstEvidence:number|null=null,firstAction:number|null=null;
-    let mode=generated.mode, failure=generated.failure;
-    if(mode==="provider" && financialProjection){
-      try { const choices=analystChoices(generated.text,financialProjection.context.explanations.length,financialProjection.context.actions?.length??0);firstEvidence=choices.firstEvidence;firstAction=choices.firstAction; }
-      catch { mode="rules"; failure="AI_RESPONSE_UNGROUNDED"; }
+
+    let mode = generated.mode;
+    let failure = generated.failure;
+    let answer = "";
+
+    if (mode === "provider") {
+      const candidate = generated.text.trim();
+      if (!candidate || PROHIBITED_CLAIM_RE.test(candidate)) {
+        mode = "rules";
+        failure = "AI_RESPONSE_UNGROUNDED";
+        console.error("[ai-analyst] provider response rejected", { analysisId, topic, reason: failure });
+        answer = fallbackAnswer();
+      } else {
+        answer = candidate;
+      }
+    } else {
+      if (!isBoundary) {
+        console.error("[ai-analyst] fallback to local rules", {
+          analysisId,
+          topic,
+          reason: failure ?? providerInitError ?? "PROVIDER_NOT_CONFIGURED",
+        });
+      }
+      answer = generated.text || fallbackAnswer();
     }
-    if (provider && financialProjection) {
+
+    if (provider && !isBoundary) {
       const latest=await ownedContext(db,analysisId,user);
       const deniedNow=accessError(latest);
       if(deniedNow || contextVersion(latest as WorkspaceModelV1)!==version){
@@ -192,14 +209,10 @@ export async function POST(request: Request) {
         return deniedNow??Response.json({error:"Версия анализа изменилась. Откройте актуальный диалог."},{status:409});
       }
     }
-    const selectedExplanationIndex = firstEvidence == null ? undefined : financialProjection?.sourceExplanationIndexes[firstEvidence];
-    const selectedAction=firstAction==null?undefined:financialProjection?.context.actions?.[firstAction];
-    const answer=buildLocalAnalystAnswer(question,workspace,selectedExplanationIndex,selectedAction);
-    const responseExplanations = financialProjection
-      ? financialProjection.context.explanations
-      : analystTopic(question)==="boundary" ? [] : sanitized.explanations;
-    const evidence=responseExplanations.filter(x=>x.evidence.length)
-      .sort((a,b)=>Number(b===responseExplanations[firstEvidence??-1])-Number(a===responseExplanations[firstEvidence??-1])).slice(0,4);
+
+    const evidence: Evidence = isBoundary || !sanitized
+      ? []
+      : sanitized.explanations.filter(x => x.evidence.length).slice(0, 4);
     const turn=version+":"+crypto.randomUUID(), userId=turn+":0", answerId=turn+":1", createdAt=new Date().toISOString();
     const reply={id:answerId,role:"assistant" as const,content:JSON.stringify({text:answer,evidence}),createdAt};
     request.signal.throwIfAborted();

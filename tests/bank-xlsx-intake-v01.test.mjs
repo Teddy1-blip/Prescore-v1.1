@@ -49,6 +49,9 @@ test('only complete non-overlapping RUB corporate-account workbooks can enter an
  const overlapping=inspectSberBusinessWorkbook([{sheet:'May',rows:sample()},{sheet:'May copy',rows:sample()}]);
  assert.ok(overlapping.warnings.includes('BANK_XLSX_ACCOUNT_PERIOD_OVERLAP_REVIEW_REQUIRED'));
  assert.equal(bankXlsxReadyForAnalysis(overlapping),false);
+ const withInfoSheet=inspectSberBusinessWorkbook([{sheet:'May',rows:sample()},{sheet:'Summary',rows:[['Итоговая справка']]}]);
+ assert.ok(withInfoSheet.warnings.includes('BANK_XLSX_UNSUPPORTED_SHEETS'));
+ assert.equal(bankXlsxReadyForAnalysis(withInfoSheet),true);
  const personal=sample();personal[1][12]='40817'+'0'.repeat(15);
  assert.equal(bankXlsxReadyForAnalysis(inspectSberBusinessWorkbook([{sheet:'Personal',rows:personal}])),false);
 });

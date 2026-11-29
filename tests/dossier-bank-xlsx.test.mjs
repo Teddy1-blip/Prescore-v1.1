@@ -42,11 +42,13 @@ test('verified XLSX uses the canonical pipeline and combines later workbook peri
  assert.deepEqual(combined.sourceManifest.bankStatements.map(s=>s.sourceId).sort(),[first.id,second.id].sort());
 });
 
-test('overlapping account periods from separate XLSX uploads stay out of scoring',()=>{
+test('overlapping account periods from separate XLSX uploads use latest upload with warning',()=>{
  const first=source('May'),duplicatePeriod=source('May copy');
  const result=withDossierSources(anchor(),[first,duplicatePeriod]);
- assert.equal(result.metricsV2,undefined);
- assert.equal(result.warnings.includes(BANK_XLSX_ADAPTER_WARNING),false);
+ assert.ok(result.metricsV2);
+ assert.ok(result.warnings.includes(BANK_XLSX_ADAPTER_WARNING));
+ assert.ok(result.warnings.includes('BANK_XLSX_OVERLAP_LATEST_USED'));
+ assert.equal(result.sourceManifest.bankStatements.length,1);
 });
 
 test('verified XLSX remains a comparison source when TXT metrics already exist',()=>{
