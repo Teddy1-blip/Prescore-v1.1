@@ -38,6 +38,7 @@ type ContentProps = Pick<Workspace, 'view' | 'renderPage' | 'choose' | 'availabl
   presentation: 'legacy' | 'v2';
   model: Workspace['model'];
   retry: Workspace['retry'];
+  dossierInn?: string;
   data: ReturnType<typeof liveView>;
   focus: string;
   apps: Deal[];
@@ -90,6 +91,7 @@ export function ClientShell(p: Workspace) {
     presentation: p.presentation ?? 'legacy',
     model: p.model,
     retry: p.retry,
+    dossierInn: p.model?.basic.analysis.company.inn || p.selected?.companyInn || p.dossier?.inn,
     availableViews: p.availableViews,
     choose: p.choose,
     data,
@@ -198,10 +200,21 @@ export function LivePage({ children }: { children: ReactNode }) {
   const c = useContext(ScreenContext);
   if (!c?.renderPage || !Object.hasOwn(pages, c.view)) return <>{children}</>;
   if (c.presentation === 'v2') {
-    const content = c.view === 'home' && c.model
-      ? <ClientOverview model={c.model} choose={c.choose} retry={c.retry} />
-      : children;
-    return <ClientV2Page view={c.view} model={c.model}>{content}</ClientV2Page>;
+    return (
+      <ClientV2Page
+        view={c.view}
+        model={c.model}
+        data={c.data}
+        dossierInn={c.dossierInn}
+        choose={c.choose}
+        availableViews={c.availableViews}
+        retry={c.retry}
+        readOnly={c.readOnly}
+        reportAction={c.reportAction}
+      >
+        {children}
+      </ClientV2Page>
+    );
   }
   if (c.view === 'home' && c.model)
     return <ClientOverview model={c.model} choose={c.choose} retry={c.retry} />;

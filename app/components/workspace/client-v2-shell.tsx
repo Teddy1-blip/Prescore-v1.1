@@ -1,18 +1,21 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { ArrowUpRight, Menu, Plus, X } from 'lucide-react';
-import { pages, type Page } from './approved/types';
-import type { WorkspaceModelV1 } from '../../../lib/workspace/model';
-import { date, money } from './presentation';
+import { ArrowRight, ArrowUpRight, Menu, Plus, X } from 'lucide-react';
+import { pages, type Page, type ViewData } from './approved/types';
+import { CashCards } from './approved/charts';
+import type { WorkspaceFactV1, WorkspaceModelV1 } from '../../../lib/workspace/model';
+import { date, FullAccessNotice, money } from './presentation';
 import { sourceLabel, sourceState } from './credit-depth';
+import { Why } from './client-insights';
+import { publicText } from '../../../lib/credit-engine/client-report/copy';
 import './client-v2.css';
 
 type Choice = { id: string; label: string };
 
 type ShellProps = {
   view: string;
-  choose: (view: string) => void;
+  choose: (view: string, section?: string) => void;
   availableViews: string[];
   company: string;
   companyId: string;
@@ -28,25 +31,29 @@ type ShellProps = {
   children: ReactNode;
 };
 
-const navigation: Page[] = [
+const primaryNavigation: readonly Page[] = [
   'home',
   'banking',
   'bfo',
   'analysis',
+  'analyst',
+  'documents',
+  'billing',
+];
+
+const toolsNavigation: readonly Page[] = [
   'obligations',
   'calendar',
-  'documents',
   'financing',
   'applications',
-  'analyst',
   'actions',
   'counterparties',
-  'billing',
 ];
 
 export function ClientV2Shell(p: ShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const available = navigation.filter((view) => p.availableViews.includes(view));
+  const primaryAvailable = primaryNavigation.filter((view) => p.availableViews.includes(view));
+  const toolsAvailable = toolsNavigation.filter((view) => p.availableViews.includes(view));
 
   function navigate(view: string) {
     setMenuOpen(false);
@@ -76,28 +83,52 @@ export function ClientV2Shell(p: ShellProps) {
             <span>Кредитный профиль</span>
           </div>
         </div>
+        {p.onAddCompany && (
+          <button
+            type="button"
+            className="cv2-sidebar-add-company"
+            onClick={() => {
+              setMenuOpen(false);
+              p.onAddCompany?.();
+            }}
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>Добавить компанию</span>
+          </button>
+        )}
         <div className="cv2-nav-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
-        <nav className="cv2-nav" aria-label="Разделы кабинета">
-          {available.map((view) => {
-            const label = pages[view][0];
-            return (
-              <button
-                type="button"
-                key={view}
-                aria-current={p.view === view ? 'page' : undefined}
-                onClick={() => navigate(view)}
-              >
-                <span className="cv2-nav-index" aria-hidden="true">
-                  {String(available.indexOf(view) + 1).padStart(2, '0')}
-                </span>
-                <span>{label}</span>
-              </button>
-            );
-          })}
+        <nav className="cv2-nav" aria-label="Основные разделы кабинета">
+          {primaryAvailable.map((view) => (
+            <button
+              type="button"
+              key={view}
+              aria-current={p.view === view ? 'page' : undefined}
+              onClick={() => navigate(view)}
+            >
+              <span>{pages[view][0]}</span>
+            </button>
+          ))}
         </nav>
+        {toolsAvailable.length > 0 && (
+          <div className="cv2-nav-tools">
+            <div className="cv2-nav-label">ИНСТРУМЕНТЫ</div>
+            <nav className="cv2-nav" aria-label="Инструменты кабинета">
+              {toolsAvailable.map((view) => (
+                <button
+                  type="button"
+                  key={view}
+                  aria-current={p.view === view ? 'page' : undefined}
+                  onClick={() => navigate(view)}
+                >
+                  <span>{pages[view][0]}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+        )}
         <div className="cv2-sidebar-footer">
           <span className="cv2-status-dot" />
-          {p.readOnly ? 'Режим просмотра' : 'Защищённое рабочее пространство'}
+          <span>{p.readOnly ? 'Режим просмотра' : 'Защищённое рабочее пространство'}</span>
           <a href="/logout">Выйти <ArrowUpRight size={14} aria-hidden="true" /></a>
         </div>
       </aside>
@@ -112,7 +143,7 @@ export function ClientV2Shell(p: ShellProps) {
             aria-controls="cv2-navigation"
             onClick={() => setMenuOpen(!menuOpen)}
           >
-            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            {menuOpen ? <X size={18} /> : <Menu size={18} />}
           </button>
           <div className="cv2-topbar-context">
             <label>
@@ -142,17 +173,20 @@ export function ClientV2Shell(p: ShellProps) {
               </select>
             </label>
           </div>
-          {p.onAddCompany && (
-            <button type="button" className="cv2-add-company" onClick={p.onAddCompany}>
-              <Plus size={16} aria-hidden="true" />
-              <span>Добавить компанию</span>
-            </button>
-          )}
-          {p.onUpload && (
-            <button type="button" className="cv2-primary-action" onClick={p.onUpload}>
-              Обновить данные <ArrowUpRight size={16} aria-hidden="true" />
-            </button>
-          )}
+          <div className="cv2-topbar-actions">
+            {p.onAddCompany && (
+              <button type="button" className="cv2-add-company" onClick={p.onAddCompany}>
+                <Plus size={16} aria-hidden="true" />
+                <span>Добавить компанию</span>
+              </button>
+            )}
+            {p.onUpload && (
+              <button type="button" className="cv2-primary-action" onClick={p.onUpload}>
+                <span>Обновить данные</span>
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </header>
         <div className="cv2-context" aria-label="Контекст анализа">{p.context}</div>
         <main className="cv2-main" id="cv2-main" tabIndex={-1}>
@@ -167,18 +201,396 @@ export function ClientV2Shell(p: ShellProps) {
   );
 }
 
+function knownMoney(fact?: WorkspaceFactV1): string | null {
+  if (!fact || !['KNOWN', 'PARTIAL'].includes(fact.status) || fact.value === null || !Number.isFinite(fact.value)) {
+    return null;
+  }
+  return money(fact.value);
+}
+
+function ClientV2Home({
+  model,
+  data,
+  dossierInn,
+  choose,
+  availableViews,
+  retry,
+  readOnly,
+  reportAction,
+  children,
+}: {
+  model: WorkspaceModelV1 | null;
+  data: ViewData;
+  dossierInn?: string;
+  choose: (view: string, section?: string) => void;
+  availableViews: string[];
+  retry: () => void;
+  readOnly: boolean;
+  reportAction?: ReactNode;
+  children: ReactNode;
+}) {
+  const report = model?.full?.report ?? null;
+  const bank = model?.basic.bankingFacts;
+  const inn = model?.basic.analysis.company.inn || dossierInn || '';
+  const from = model?.basic.analysis.period.from;
+  const to = model?.basic.analysis.period.to;
+  const periodLabel = from || to
+    ? `${from ? date(from) : '—'} — ${to ? date(to) : '—'}`
+    : data.period || 'Период не определён';
+  const asOfLabel = report?.meta.asOfDate ? date(report.meta.asOfDate) : data.asOf;
+
+  const hasStatements = model?.basic.sources.statements.status === 'READY' || (bank?.monthly?.length ?? 0) > 0;
+  const globalStop = Boolean(report?.hero.globalStop);
+  const statusTag = !model
+    ? { tone: 'neutral', text: dossierInn ? 'Досье без расчёта' : 'Выберите компанию' }
+    : globalStop
+      ? { tone: 'critical', text: 'Критичное ограничение' }
+      : model.entitlement === 'BASIC'
+        ? { tone: 'warning', text: 'Базовый доступ · BASIC' }
+        : hasStatements
+          ? { tone: 'positive', text: report?.hero.confidence || 'Полный профиль · FULL' }
+          : { tone: 'warning', text: 'Без банковской выписки' };
+
+  const indexVal = model?.full?.canonical.prescoreIndex.value ?? null;
+  const readinessLevel =
+    model?.full && model.full.canonical.financingReadiness.level !== 'UNKNOWN'
+      ? report?.readiness.level ?? model.full.canonical.financingReadiness.level
+      : null;
+  const capacityVal =
+    model?.full?.canonical.debtCapacity.headlineCapacity.monthlyIncrementalDebtServiceCapacity.prudential ?? null;
+  const operatingFlow = knownMoney(bank?.operatingInflow) ?? knownMoney(bank?.grossInflow);
+  const netFlow = knownMoney(bank?.netCashFlow);
+
+  const kpis = [
+    {
+      key: 'index',
+      label: 'Prescore Index',
+      value: indexVal !== null ? `${indexVal} / 1000` : 'Не определён',
+      note: report?.index.status || data.scoreExplanation || (model?.entitlement === 'BASIC' ? 'Доступно в тарифе FULL' : 'Требуются подтверждённые источники'),
+      tone: indexVal !== null ? 'accent' : 'muted',
+      action: availableViews.includes('analysis') && model ? () => choose('analysis', 'summary') : undefined,
+    },
+    {
+      key: 'readiness',
+      label: 'Готовность к финансированию',
+      value: readinessLevel ?? 'Не определена',
+      note: report?.readiness.text || (model?.entitlement === 'BASIC' ? 'Оценка готовности входит в FULL' : 'Недостаточно подтверждённых сведений'),
+      tone: readinessLevel ? 'default' : 'muted',
+      action: availableViews.includes('analysis') && model ? () => choose('analysis', 'summary') : undefined,
+    },
+    {
+      key: 'capacity',
+      label: 'Долговая ёмкость (в месяц)',
+      value: capacityVal !== null ? money(capacityVal) : 'Не подтверждена',
+      note: report?.capacity.text || data.capacityText,
+      tone: capacityVal !== null ? 'default' : 'muted',
+      action: availableViews.includes('analysis') && model ? () => choose('analysis', 'capacity') : undefined,
+    },
+    {
+      key: 'turnover',
+      label: operatingFlow !== null ? 'Операционные поступления' : 'Чистый денежный поток',
+      value: operatingFlow ?? netFlow ?? 'Нет выписки',
+      note: netFlow !== null && operatingFlow !== null
+        ? `Чистый поток: ${netFlow}`
+        : hasStatements
+          ? periodLabel
+          : 'Загрузите банковскую выписку 1С или XLSX',
+      tone: operatingFlow !== null || netFlow !== null ? 'default' : 'muted',
+      action: availableViews.includes('banking') && model ? () => choose('banking') : undefined,
+    },
+  ];
+
+  const claims = model?.full?.canonical.explainability.claims ?? [];
+  const riskClaims = claims.filter(
+    (c) =>
+      c.riskFindingIds.length > 0 &&
+      (c.claimKind === 'FINDING' || c.claimKind === 'DATA_LIMITATION') &&
+      (c.status === 'GLOBAL_STOP' || c.status === 'CREDIT_RISK') &&
+      !c.claimCode.includes('SOURCE-MISSING'),
+  );
+  const limitationItems = report ? [...report.readiness.constraints, ...report.limitations].slice(0, 3) : [];
+  const strengthItems = report?.expertise?.items.filter((i) => i.category === 'STRENGTH') ?? [];
+  const planHorizons = report?.actionPlan.horizons ?? [];
+  const primaryRecommendations = report?.recommendations.primary.slice(0, 3) ?? [];
+
+  if (!model) {
+    return (
+      <section className="cv2-page cv2-page-home" data-client-page="home" data-prescore-dashboard="v2">
+        <header className="cv2-home-header">
+          <div className="cv2-home-title-block">
+            <div className="cv2-home-meta-row">
+              <span className="cv2-eyebrow">ОБЗОР КОМПАНИИ</span>
+              <span className={'cv2-tag cv2-tag-' + statusTag.tone}>{statusTag.text}</span>
+            </div>
+            <h1>{data.company}</h1>
+            <p className="cv2-home-lead">
+              {dossierInn
+                ? `ИНН ${dossierInn} · Досье создано. Добавьте банковскую выписку, БФО или отчёт БКИ в разделе «Документы», чтобы запустить расчёт финансовой картины.`
+                : 'Выберите компанию в верхней панели или добавьте новую по ИНН, чтобы сформировать финансовую картину.'}
+            </p>
+          </div>
+          <div className="cv2-home-actions">
+            {availableViews.includes('documents') && !readOnly && (
+              <button type="button" className="cv2-btn cv2-btn-primary" onClick={() => choose('documents')}>
+                Перейти к загрузке документов <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </header>
+        <div className="cv2-page-content">{children}</div>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      className="cv2-page cv2-page-home"
+      data-client-page="home"
+      data-prescore-dashboard="v2"
+      data-client-route={report?.hero.route}
+    >
+      <header className="cv2-home-header">
+        <div className="cv2-home-title-block">
+          <div className="cv2-home-meta-row">
+            <span className="cv2-eyebrow">ФИНАНСОВАЯ КАРТИНА БИЗНЕСА</span>
+            <span className={'cv2-tag cv2-tag-' + statusTag.tone}>{statusTag.text}</span>
+            {readOnly && <span className="cv2-tag cv2-tag-neutral">Режим чтения</span>}
+          </div>
+          <h1>{model.basic.analysis.company.name || data.company}</h1>
+          <div className="cv2-home-identifiers">
+            {inn && <span>ИНН {inn}</span>}
+            <span>Период: {periodLabel}</span>
+            {asOfLabel && <span>Срез на {asOfLabel}</span>}
+          </div>
+          <div className="cv2-home-verdict">
+            <h2>{report?.hero.headline || model.basic.observedNetTitle || data.title}</h2>
+            <p>{report?.hero.summary || data.summary}</p>
+          </div>
+          {!hasStatements && (
+            <p className="cv2-inline-notice">
+              Банковская выписка ещё не подключена к этому анализу — расчёт построен по отчётности и источникам досье.
+            </p>
+          )}
+        </div>
+        <div className="cv2-home-actions">
+          {availableViews.includes('analysis') && (
+            <button type="button" className="cv2-btn cv2-btn-primary" onClick={() => choose('analysis', 'summary')}>
+              Открыть кредитный профиль <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          )}
+          {availableViews.includes('documents') && !readOnly && (
+            <button type="button" className="cv2-btn" onClick={() => choose('documents')}>
+              Добавить документы
+            </button>
+          )}
+          {reportAction}
+        </div>
+      </header>
+
+      <section className="cv2-kpi-strip" aria-label="Главные показатели">
+        {kpis.map((item) => (
+          <article key={item.key} className={'cv2-kpi-tile cv2-kpi-' + item.tone}>
+            <span className="cv2-kpi-label">{item.label}</span>
+            <strong
+              className="cv2-kpi-value"
+              {...(item.key === 'index' && indexVal !== null ? { 'data-credit-index': 'true' } : {})}
+              {...(item.key === 'readiness' && readinessLevel ? { 'data-credit-readiness': 'true' } : {})}
+              {...(item.key === 'capacity' && capacityVal !== null ? { 'data-prudential-capacity': 'true' } : {})}
+            >
+              {item.value}
+            </strong>
+            <small className="cv2-kpi-note">{item.note}</small>
+            {item.action && (
+              <button type="button" className="cv2-tile-link" onClick={item.action}>
+                Подробнее <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            )}
+          </article>
+        ))}
+      </section>
+
+      <div className="cv2-home-columns">
+        <section className="cv2-panel" aria-label="Ключевые риски и стоп-факторы">
+          <header className="cv2-panel-head">
+            <div>
+              <span className="cv2-eyebrow">КОНТРОЛЬ РИСКОВ</span>
+              <h2>Ключевые риски и стоп-факторы</h2>
+            </div>
+            {availableViews.includes('analysis') && (
+              <button type="button" className="cv2-link-btn" onClick={() => choose('analysis', 'summary')}>
+                Все факторы <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            )}
+          </header>
+          {!model.full ? (
+            <p className="cv2-empty-note">
+              Детальная проверка стоп-факторов, рисков и ограничений доступна в полном профиле (FULL).
+            </p>
+          ) : riskClaims.length === 0 && limitationItems.length === 0 ? (
+            <p className="cv2-empty-note">
+              По проверенным источникам критические стоп-факторы и существенные кредитные риски не выделены.
+            </p>
+          ) : (
+            <div className="cv2-list">
+              {riskClaims.slice(0, 4).map((claim) => (
+                <article
+                  key={claim.claimId}
+                  className={'cv2-list-item ' + (claim.status === 'GLOBAL_STOP' ? 'is-critical' : 'is-warning')}
+                >
+                  <div className="cv2-list-meta">
+                    <span className={'cv2-tag ' + (claim.status === 'GLOBAL_STOP' ? 'cv2-tag-critical' : 'cv2-tag-warning')}>
+                      {claim.status === 'GLOBAL_STOP' ? 'Стоп-фактор' : 'Кредитный риск'}
+                    </span>
+                  </div>
+                  <h3>{publicText(claim.titleRu)}</h3>
+                  <p>{publicText(claim.textRu)}</p>
+                  <Why model={model} ids={[claim.claimId]} />
+                </article>
+              ))}
+              {riskClaims.length === 0 &&
+                limitationItems.map((item) => (
+                  <article key={item.id} className="cv2-list-item is-warning">
+                    <div className="cv2-list-meta">
+                      <span className="cv2-tag cv2-tag-neutral">{item.status.label}</span>
+                    </div>
+                    <h3>{publicText(item.title)}</h3>
+                    <p>{publicText(item.text)}</p>
+                    <Why model={model} ids={[item.claimId]} />
+                  </article>
+                ))}
+            </div>
+          )}
+        </section>
+
+        <section className="cv2-panel" aria-label="Сильные стороны и ближайшие шаги">
+          <header className="cv2-panel-head">
+            <div>
+              <span className="cv2-eyebrow">ДЕЙСТВИЯ 7 / 30 / 60</span>
+              <h2>Сильные стороны и ближайшие шаги</h2>
+            </div>
+            {availableViews.includes('actions') ? (
+              <button type="button" className="cv2-link-btn" onClick={() => choose('actions')}>
+                Весь план <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            ) : availableViews.includes('analysis') ? (
+              <button type="button" className="cv2-link-btn" onClick={() => choose('analysis', 'plan')}>
+                План 7-30-60 <ArrowRight size={13} aria-hidden="true" />
+              </button>
+            ) : null}
+          </header>
+          {!model.full ? (
+            <p className="cv2-empty-note">
+              Экспертные сильные стороны и пошаговый план 7 / 30 / 60 формируются в полном доступе (FULL).
+            </p>
+          ) : (
+            <div className="cv2-list">
+              {strengthItems.slice(0, 2).map((s) => (
+                <article key={s.id} className="cv2-list-item is-positive">
+                  <div className="cv2-list-meta">
+                    <span className="cv2-tag cv2-tag-positive">Сильная сторона</span>
+                  </div>
+                  <h3>{publicText(s.title)}</h3>
+                  <p>{publicText(s.interpretation)}</p>
+                  {s.claimIds.length > 0 && <Why model={model} ids={s.claimIds} />}
+                </article>
+              ))}
+              {planHorizons.flatMap((h) =>
+                h.items.slice(0, 2).map((step) => (
+                  <article key={h.id + ':' + step.id} className="cv2-list-item">
+                    <div className="cv2-list-meta">
+                      <span className="cv2-tag cv2-tag-accent">{h.title}</span>
+                      <small>{date(h.date)}</small>
+                    </div>
+                    <h3>{publicText(step.title)}</h3>
+                    <p>{publicText(step.summary)}</p>
+                    <Why model={model} ids={[step.claimId]} />
+                  </article>
+                )),
+              ).slice(0, 3)}
+              {planHorizons.every((h) => h.items.length === 0) &&
+                primaryRecommendations.map((rec) => (
+                  <article key={rec.id} className="cv2-list-item">
+                    <div className="cv2-list-meta">
+                      <span className="cv2-tag cv2-tag-accent">Рекомендация</span>
+                    </div>
+                    <h3>{publicText(rec.title)}</h3>
+                    <p>{publicText(rec.summary)}</p>
+                    <Why model={model} ids={[rec.claimId]} />
+                  </article>
+                ))}
+              {strengthItems.length === 0 &&
+                planHorizons.every((h) => h.items.length === 0) &&
+                primaryRecommendations.length === 0 && (
+                  <p className="cv2-empty-note">
+                    Дополнительные шаги появятся после расширения комплекта документов или уточнения запроса на финансирование.
+                  </p>
+                )}
+            </div>
+          )}
+          <div className="cv2-panel-footer-links">
+            {availableViews.includes('banking') && (
+              <button type="button" className="cv2-btn" onClick={() => choose('banking')}>
+                Движение денег
+              </button>
+            )}
+            {availableViews.includes('bfo') && (
+              <button type="button" className="cv2-btn" onClick={() => choose('bfo')}>
+                Отчётность БФО
+              </button>
+            )}
+            {availableViews.includes('financing') && (
+              <button type="button" className="cv2-btn" onClick={() => choose('financing')}>
+                Подбор финансирования
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {!model.full && <FullAccessNotice model={model} retry={retry} />}
+    </section>
+  );
+}
+
 export function ClientV2Page({
   view,
   model,
+  data,
+  dossierInn,
+  choose,
+  availableViews = [],
+  retry = () => {},
+  readOnly = false,
+  reportAction,
   children,
 }: {
   view: string;
   model: WorkspaceModelV1 | null;
+  data: ViewData;
+  dossierInn?: string;
+  choose: (view: string, section?: string) => void;
+  availableViews?: string[];
+  retry?: () => void;
+  readOnly?: boolean;
+  reportAction?: ReactNode;
   children: ReactNode;
 }) {
   const page = Object.hasOwn(pages, view) ? pages[view as Page] : null;
   if (view === 'home') {
-    return <section className="cv2-page cv2-page-home" data-client-page={view}>{children}</section>;
+    return (
+      <ClientV2Home
+        model={model}
+        data={data}
+        dossierInn={dossierInn}
+        choose={choose}
+        availableViews={availableViews}
+        retry={retry}
+        readOnly={readOnly}
+        reportAction={reportAction}
+      >
+        {children}
+      </ClientV2Home>
+    );
   }
 
   const title = page?.[1] ?? (view === 'upload' ? 'Обновить данные' : 'Раздел кабинета');
@@ -196,9 +608,10 @@ export function ClientV2Page({
       : money(fact.value);
   const metrics = view === 'banking' && bank
     ? [
+        { label: 'Операционные поступления', value: value(bank.operatingInflow), note: 'По классификации операций' },
         { label: 'Внешние поступления', value: value(bank.grossInflow), note: 'За выбранный период' },
         { label: 'Внешние списания', value: value(bank.grossOutflow), note: 'За выбранный период' },
-        { label: 'Чистый денежный поток', value: value(bank.netCashFlow), note: 'По данным выписки' },
+        { label: 'Чистый денежный поток', value: value(bank.netCashFlow), note: bank.endingBalance.value !== null && bank.endingBalance.status !== 'UNKNOWN' ? `Остаток: ${money(bank.endingBalance.value)}` : 'По данным выписки' },
       ]
     : view === 'analysis' && model?.full
       ? [
@@ -222,7 +635,7 @@ export function ClientV2Page({
           : null;
 
   return (
-    <section className="cv2-page" data-client-page={view}>
+    <section className={'cv2-page cv2-page-' + view} data-client-page={view}>
       <header className="cv2-page-hero">
         <div>
           <span className="cv2-eyebrow">{page?.[0] ?? 'ДАННЫЕ КОМПАНИИ'}</span>
@@ -244,6 +657,11 @@ export function ClientV2Page({
               <small>{metric.note}</small>
             </article>
           ))}
+        </div>
+      )}
+      {view === 'banking' && model && (
+        <div className="cv2-banking-charts">
+          <CashCards data={data} go={(target) => choose(target)} />
         </div>
       )}
       {view === 'documents' && model && (

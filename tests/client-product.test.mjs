@@ -159,8 +159,10 @@ test('isolated V2 route renders its own corporate shell while preserving existin
   assert.match(banking,/data-client-ui-version="2"/);
   assert.match(banking,/data-client-page="banking"/);
   assert.match(banking,/Движение денег/);
+  assert.match(banking,/ИНСТРУМЕНТЫ/);
+  assert.match(banking,/выберите месяц на графике/);
   assert.match(banking,/EXISTING_FINANCIAL_COMPONENT/);
-  assert.doesNotMatch(banking,/class="approved-client"|id="approved-side"/);
+  assert.doesNotMatch(banking,/class="approved-client"|id="approved-side"|approved-canonical-section/);
   for(const label of ['Кредитный портфель','Платёжный календарь','Контрагенты','Подписка']){
    assert.ok(banking.includes(label),`V2 navigation includes ${label}`);
   }
@@ -169,7 +171,9 @@ test('isolated V2 route renders its own corporate shell while preserving existin
    children:React.createElement(LivePage,{children:React.createElement('p',null,'LEGACY_HOME_SHOULD_NOT_RENDER')}),
   });
   assert.match(overview,/data-prescore-dashboard="v2"/);
-  assert.doesNotMatch(overview,/LEGACY_HOME_SHOULD_NOT_RENDER|class="approved-client"/);
+  assert.match(overview,/Ключевые риски и стоп-факторы/);
+  assert.match(overview,/Сильные стороны и ближайшие шаги/);
+  assert.doesNotMatch(overview,/LEGACY_HOME_SHOULD_NOT_RENDER|class="approved-client"|id="approved-side"/);
   const route=fs.readFileSync('app/dashboard-next/page.tsx','utf8');
   assert.match(route,/ClientWorkspaceView presentation="v2"/);
  } finally { await rt.close(); }
