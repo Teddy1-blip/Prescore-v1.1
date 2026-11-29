@@ -132,7 +132,23 @@ export function FullCreditAnalysis({model,retry,dossierId,statementMatrix,compac
  const [initialRawSection]=useState(()=>typeof window==='undefined'?initialSection:new URLSearchParams(window.location.search).get('section')||initialSection);
  const [tab,setTab]=useState<AnalysisSection>(()=>resolveAnalysisSection(initialRawSection));
  const r=model.full?.report;
- if(!r)return <FullAccessNotice model={model} retry={retry}/>;
+ if(!r){
+  const avail=model.basic.sources.availability;
+  const present=(key:string)=>avail.some(s=>s.source===key&&['READY','PARTIAL','STALE'].includes(s.status));
+  const steps:string[]=[];
+  if(!present('BANK_STATEMENTS'))steps.push('Загрузите банковскую выписку 1С (.txt) или СберБизнес XLSX за 6–12 месяцев.');
+  if(!present('FINANCIAL_STATEMENTS'))steps.push('Добавьте бухгалтерскую отчётность (Ф1 / Ф2) за последний период.');
+  if(!present('CREDIT_HISTORY'))steps.push('Приложите отчёт БКИ для сверки кредитного портфеля и графика платежей.');
+  if(!steps.length)steps.push('Проверьте статусы и даты загруженных источников в разделе «Документы» и повторите расчёт.');
+  return <>
+   <BankingSnapshot model={model}/>
+   <Panel title="Первичные сигналы и рекомендации по доступным данным">
+    <SourceSummary model={model}/>
+    <ul>{steps.map((s,i)=><li key={i}>{s}</li>)}</ul>
+   </Panel>
+   <FullAccessNotice model={model} retry={retry}/>
+  </>;
+ }
  const snapshot=r.meta.snapshot;
  const economic=r.primaryFactors?.find(f=>model.full?.canonical.explainability.claims.some(c=>c.claimId===f.claimId&&['GLOBAL_STOP','CREDIT_RISK'].includes(c.status??'')));
  const topConstraint=economic??r.readiness.constraints[0]??r.limitations[0]??r.dataQuality[0];

@@ -30,6 +30,7 @@ import {compactBankXlsxSheets} from './bank-sources-adapter.ts';
 import {inspectQuestionnaireRows} from '../document-poc/bank-questionnaire.ts';
 import {dossierTier} from './dossier-view.ts';
 import {ownedDossier,saveDossier} from './dossier.ts';
+import {autoFinancialFromReview} from './reviewed-financial.ts';
 export const uploadKinds=['BFO','QUARTERLY','BKI','COUNTERPARTIES','DEBT_LEDGER','CREDIT_DOCUMENT','COMMERCIAL_DOCUMENT','BFO_REVIEW','AUTO_BFO','ACCOUNT_51','CALENDAR_SHEET','BANK_XLSX','BANK_QUESTIONNAIRE'] as const;
 type Kind=typeof uploadKinds[number];
 export class InputError extends Error {}
@@ -156,7 +157,17 @@ export async function importSource(db:TransactionPool,owner:string,id:string,kin
         if(family==='BFO'&&!payload.review.fields.some(f=>/^\d{4}$/.test(f.key)&&f.value!==null))
           payload.review.status='INCOMPLETE';
       }
-      envelope.status='PROCESSING';
+      if(family==='BFO'){
+        const autoSnapshot=autoFinancialFromReview(payload,inn);
+        if(autoSnapshot){
+          payload.snapshot=autoSnapshot;
+          payload.envelope=autoSnapshot.source;
+        } else {
+          envelope.status='PROCESSING';
+        }
+      } else {
+        envelope.status='PROCESSING';
+      }
     }else{
     if(kind==='BANK_XLSX'){
       if(!identityConfirmed)throw new InputError('Подтвердите, что выписка и все её счета относятся к выбранной компании.');
@@ -299,7 +310,7 @@ export async function importSource(db:TransactionPool,owner:string,id:string,kin
       await tx.query('UPDATE dossier_sources SET payload=$1 WHERE dossier_id=$2 AND source_id=$3',[JSON.stringify(payload),id,sourceId]);
     }
     await tx.query('COMMIT');
-    return {id:sourceId,dossierId:id,duplicate:false,pending:bureauScan||reviewKind&&ext!=='docx'&&(image||payload.review?.status==='INCOMPLETE'),appliedToAnalysis:bankXlsxAppliedToAnalysis};
+    return {id:sourceId,dossierId:id,duplicate:false,pending:bureauScan||reviewKind&&!payload.snapshot&&ext!=='docx'&&(image||payload.review?.status==='INCOMPLETE'),appliedToAnalysis:bankXlsxAppliedToAnalysis};
   }catch(error){
     await tx.query('ROLLBACK');
     if(storageKey && !(await db.query('SELECT id FROM client_documents WHERE storage_key=$1',[storageKey])).rows.length) await storage.delete(storageKey);

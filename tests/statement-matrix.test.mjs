@@ -4,7 +4,7 @@ import {adaptCheckoBfo} from '../lib/credit-engine/financial-analysis/checko-bfo
 import {normalizeSnapshot} from '../lib/credit-engine/financial-analysis/normalizer.ts';
 import {annualPeriod,parseFinancialPeriod} from '../lib/credit-engine/financial-analysis/periods.ts';
 import {sourceProjection} from '../lib/workspace/dossier-sources.ts';
-import {statementColumns,validStatementPeriod} from '../lib/workspace/statement-matrix.ts';
+import {bfoMatrixColumns,statementColumns,validStatementPeriod} from '../lib/workspace/statement-matrix.ts';
 import {statementPrintBands} from '../lib/workspace/statement-print.ts';
 const inn='9900000017',receivedAt='2026-11-15T00:00:00.000Z';
 const source=(id,type='BFO')=>({companyInn:inn,sourceId:id,status:'READY',sourceType:type,confidence:90,receivedAt,warnings:[]});
@@ -61,4 +61,21 @@ test('extended Checko cells expose reported period only, reject conflicting iden
   const raw={data:{2025:{2110:{СумОтч:123,СумПрдщ:234},2400:{СумПрдщ:5}}},company:{ИНН:inn}};
   const s=adaptCheckoBfo(raw,external)[0];assert.equal(s.income.REVENUE.value,123);assert.equal(s.income.NET_PROFIT.value,null);
   assert.throws(()=>adaptCheckoBfo({...raw,company:{ИНН:'other'}},external),/COMPANY_MISMATCH/);
+});
+test('bfoMatrixColumns includes 2022-2025 annual, 2025-2026 Q1-Q4, dynamic 2024 Q2 and source tags',()=>{
+  const q2_24=normalizeSnapshot({source:{...source('ocr-q2-24','QUARTERLY'),fileName:'БО за 2кв 24.pdf',parserVersion:'PRESCORE-BFO-OCR-AUTO-1'},period:parseFinancialPeriod('6 месяцев 2024'),rawLines:{'2110':500,'1210':100,'1250':50},scale:1000});
+  const matrix=project([profile(),uploaded(q2_24)]);
+  const cols=bfoMatrixColumns(matrix,'recent');
+  assert.deepEqual(cols.filter(c=>c.annual).map(c=>c.title),['2022','2023','2024','2025']);
+  assert.equal(cols.find(c=>c.title==='2025')?.period?.selected.sourceTag,'Checko');
+  const interimTitles=cols.filter(c=>!c.annual).map(c=>c.title);
+  assert.deepEqual(interimTitles,[
+    '2024 · 2 кв.',
+    '2025 · 1 кв.','2025 · 2 кв.','2025 · 3 кв.','2025 · 4 кв.',
+    '2026 · 1 кв.','2026 · 2 кв.','2026 · 3 кв.','2026 · 4 кв.',
+  ]);
+  const col24=cols.find(c=>c.title==='2024 · 2 кв.');
+  assert.equal(col24?.period?.selected.sourceTag,'OCR');
+  assert.equal(col24?.period?.selected.values.REVENUE?.value,500000);
+  assert.equal(col24?.period?.selected.values.CURRENT_ASSETS?.value,150000);
 });

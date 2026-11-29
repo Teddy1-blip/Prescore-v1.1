@@ -20,6 +20,7 @@ import {buildCreditPortfolio} from '../credit-engine/credit-portfolio/resolver.t
 import {adaptUploadedBki} from '../credit-engine/credit-portfolio/bki-adapter.ts';
 import {sourcePeriodAudit} from './source-period-audit.ts';
 import {bankAccountRegister} from './bank-account-registry.ts';
+import {autoFinancialFromReview} from './reviewed-financial.ts';
 
 export type Account51Summary={from:string;to:string;opening:number|null;closing:number|null;inflow:number;outflow:number;entries:number;requiresReview:boolean};
 export type CounterpartyCheck={inn:string;fetchedAt:string;cases:number|null;enforcements:number|null};
@@ -76,7 +77,15 @@ export async function dossierSources(db:QueryExecutor,owner:string,id:string){
 }
 export function sourceProjection(rows:SourceRow[],inn:string,includeFull=true,includeDecisions=true){
   const profiles=rows.flatMap(row=>row.payload.publicProfile??[]).filter(profile=>profile.inn===inn);
-  const uploaded=rows.filter(row=>row.payload.snapshot&&row.payload.envelope.companyInn===inn);
+  const uploaded=rows.flatMap(row=>{
+    if(row.payload.envelope.companyInn!==inn)return [];
+    if(row.payload.snapshot)return [row];
+    if(row.kind==='BFO_REVIEW'&&row.payload.review){
+      const autoSnapshot=autoFinancialFromReview(row.payload,inn);
+      if(autoSnapshot)return [{...row,payload:{...row.payload,snapshot:autoSnapshot,envelope:autoSnapshot.source}}];
+    }
+    return [];
+  });
   const manifest={financialUploads:uploaded.filter(r=>r.payload.envelope.provider!=='CHECKO').map(r=>r.payload.envelope)};
   const manifests=[manifest,...profiles.map(profile=>profile.sourceManifest),...uploaded.filter(r=>r.payload.envelope.provider==='CHECKO').map(r=>({bfo:r.payload.envelope}))];
   const snapshots=[...profiles.flatMap(p=>p.financialStatementsV2??[]),...uploaded.flatMap(r=>[r.payload.snapshot!,...(r.payload.financialHistory??[])])]

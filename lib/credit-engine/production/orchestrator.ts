@@ -93,11 +93,11 @@ export function canonicalAsOf(input: CanonicalSavedInput): string {
 function normalizeSourceEnvelopePeriods(sources: SourceEnvelope[]) {
   for (const s of sources) {
     if (s.periodFrom && !validDate(s.periodFrom.slice(0, 10))) {
-      s.periodFrom = null;
+      s.periodFrom = undefined;
       s.warnings = [...new Set([...(s.warnings ?? []), 'INVALID_SECONDARY_PERIOD_SKIPPED'])];
     }
     if (s.periodTo && !validDate(s.periodTo.slice(0, 10))) {
-      s.periodTo = null;
+      s.periodTo = undefined;
       s.warnings = [...new Set([...(s.warnings ?? []), 'INVALID_SECONDARY_PERIOD_SKIPPED'])];
     }
     if (s.periodFrom && s.periodTo && s.periodFrom > s.periodTo) {

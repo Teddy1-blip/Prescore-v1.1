@@ -159,8 +159,8 @@ export function CompanySources({view,choose,id,bankInn,bank,analysisId,model,ope
     }
     if(!mounted.current)return;
     if(!targetId){if(window.location.href===submittedFrom)location.assign(dossierHref(result.dossierId,view)+'&source='+encodeURIComponent(result.id));return;}
-    if(!result.pending)await onSourceChanged?.();
-    setNotice(result.duplicate?'Оригинал уже есть в досье.':result.pending?'Документ сохранён. Проверьте распознанные поля.':data.get('kind')==='BANK_XLSX'?(result.appliedToAnalysis?'Выписка XLSX включена в расчёт ядра.':'Файл сохранён для сверки; индекс не изменён.'):'Документ сохранён.');
+    await onSourceChanged?.();
+    setNotice(result.duplicate?'Оригинал уже есть в досье.':result.pending?'Документ распознан и сохранён в досье.':data.get('kind')==='BANK_XLSX'?(result.appliedToAnalysis?'Выписка XLSX включена в расчёт ядра.':'Файл сохранён для сверки; индекс не изменён.'):'Документ сохранён.');
   }
   catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
@@ -206,9 +206,13 @@ export function CompanySources({view,choose,id,bankInn,bank,analysisId,model,ope
  const bfoClaims=profile?.claims.filter(c=>c.sources.some(s=>['BFO','QUARTERLY','CHECKO'].includes(s.type)))??[];
  const reviews=profile?.reviews.filter(review=>view==='documents'||visibleKinds.includes(profile.sources.find(s=>s.id===review.id)?.kind??''))??[];
  const reviewPanels=company&&reviews.map(review=><section id={'review-'+review.id} key={review.id}><SourceReview review={review}
-   recognize={layout=>recognize(company.id,review.id,layout)}
+   recognize={async layout=>{await recognize(company.id,review.id,layout);await onSourceChanged?.();}}
    approveBureau={async()=>{
      await read('/api/dossier',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'confirm-bureau',id:company.id,sourceId:review.id})});
+     setRevision(v=>v+1);await onSourceChanged?.();
+   }}
+   saveBatch={async fields=>{
+     await read('/api/dossier',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'save-review-fields',id:company.id,sourceId:review.id,fields})});
      setRevision(v=>v+1);await onSourceChanged?.();
    }}
    save={async(field,value)=>{
@@ -267,7 +271,7 @@ export function CompanySources({view,choose,id,bankInn,bank,analysisId,model,ope
  }
 
  const passport=view==='home'&&(company||preview)?<CompanyPassport dossier={company?{statementCompanyName:profile?.versions[0]?.name}:undefined} inn={company?.inn??inn} profile={company&&inn!==company.inn?(profile?.publicProfile??null):(preview??profile?.publicProfile??null)} hasStatements={(profile?.versions.length??0)>0} hasAnnual={!!profile?.financial?.history.some(p=>p.period.kind==='ANNUAL')} full={profile?.entitlement==='FULL'||model?.entitlement==='FULL'} onBankUpload={openBank}/>:null;
- const intake=visibleKinds.length>0&&<section className="pc-panel pc-source-intake" id="dossier-intake"><h2>{view==='documents'||view==='bfo'?'Бухгалтерская отчётность (PDF / Excel)':'Добавить источник'}</h2>{visibleKinds.includes('BANK_XLSX')&&<p>Выписка СберБизнес XLSX попадёт в ядро только после подтверждения владельца и полноты периода, если валюта и расчётный счёт распознаны, а периоды листов не пересекаются. При наличии обычной банковской выписки TXT XLSX останется сверочным источником.</p>}{visibleKinds.includes('BANK_QUESTIONNAIRE')&&<p>Банковская анкета сохраняется как предварительное извлечение и не заполняет персональные данные автоматически.</p>}
+ const intake=visibleKinds.length>0&&<section className="pc-panel pc-source-intake" id="dossier-intake"><h2>{view==='documents'?'Загрузка документов в досье':view==='bfo'?'Бухгалтерская отчётность (PDF / Excel)':'Добавить источник'}</h2>{visibleKinds.includes('BANK_XLSX')&&<p>Выписка СберБизнес XLSX попадёт в ядро после подтверждения владельца, если расчётный счёт и валюта распознаны. При пересечении периодов используется самая свежая загрузка; при наличии обычной выписки TXT используется TXT.</p>}{visibleKinds.includes('BANK_QUESTIONNAIRE')&&<p>Банковская анкета сохраняется как предварительное извлечение и не заполняет персональные данные автоматически.</p>}
  {view==='documents'&&<label className="pc-document-kind">Вид документа <select value={activeDocumentKind} disabled={busy} onChange={e=>selectUploadKind(e.target.value)}>{documentKinds.map(k=><option key={k} value={k}>{labels[k]}</option>)}</select></label>}
  {analysisId&&profile?.versions[0]&&profile.versions[0].id!==analysisId&&<p>Документы обновляют последний анализ этой компании. <a href={activeWorkspacePath()+'?'+new URLSearchParams({dossierId:profile.company.id,analysisId:profile.versions[0].id,view})}>Открыть актуальную версию</a></p>}
  {visibleKinds.map(kind=>{
@@ -320,7 +324,7 @@ export function CompanySources({view,choose,id,bankInn,bank,analysisId,model,ope
      </details>)}
     {!profile.periodAudit.requiresRecalculationReview&&<p>Во внутренних интервалах с подтверждёнными датами пробелов или пересечений не найдено. Полнота за пределами загруженного диапазона не подтверждена.</p>}
     {profile.periodAudit.unknown.length>0&&<p>Для {profile.periodAudit.unknown.length} документов период пока не установлен или непрерывное покрытие к ним неприменимо.</p>}
-    <p>БКИ и ОСВ — снимки по датам. Договоры и анкеты — отдельные документы. Предварительный банковский XLSX пока не участвует в кредитном расчёте.</p>
+    <p>БКИ и ОСВ — снимки по датам. Договоры и анкеты — отдельные документы. Подтверждённая выписка СберБизнес XLSX участвует в расчёте ядра.</p>
    </Panel>}
   {view==='banking'&&profile?.bankXlsxReviews.map(p=><Panel key={p.id} title={'XLSX: '+p.name}><p>Распознано операций: {p.totalOperations}. Счетов: {p.accounts}.</p>{p.appliedToAnalysis?<p>Подтверждённая выписка включена в расчёт ядра через адаптер СберБизнес. Проверьте период и итоговые показатели.</p>:<p>Этот файл сохранён для сверки и не меняет индекс. Для включения требуются подтверждённый счёт и валюта, полный период без пересечений; при наличии обычной выписки TXT используется TXT.</p>}{p.warnings.map(w=><small key={w}>{bankXlsxWarningLabels[w]??'Файл требует дополнительной проверки.'}</small>)}</Panel>)}
   {view==='documents'&&profile?.questionnaireReviews.map(p=><Panel key={p.id} title={'Анкета: '+p.name}><p>Предварительные сведения по компании. Поля не заполняют анкеты автоматически; паспортные и персональные данные не извлекаются.</p>{p.sheets.map(s=><details key={s.name}><summary>{s.name} · кандидатов: {s.fields.length}</summary><dl>{s.fields.map((f,i)=><div key={f.key+':'+i}><dt>{f.key} · строка {f.row}</dt><dd>{f.raw}</dd></div>)}</dl></details>)}</Panel>)}

@@ -1,5 +1,5 @@
 import {stagingOwnerWorkspace} from '../../../lib/platform/staging-access';
-import {reviewedFinancial} from '../../../lib/workspace/reviewed-financial';
+import {autoFinancialFromReview,reviewedFinancial} from '../../../lib/workspace/reviewed-financial';
 import {nullableFinancialNumber} from '../../../lib/credit-engine/financial-analysis/normalizer';
 import {buildDossierAnchorAnalysis,withDossierSources} from '../../../lib/workspace/dossier-bank';
 import type {AnalysisResult} from '../../../lib/prescore';
@@ -138,6 +138,53 @@ export async function POST(request:Request){
         }
         await tx.query('COMMIT');
       return saved.rows.length?reply({verified:patch}):reply({error:'Поле уже изменилось. Обновите досье.'},409);
+      }catch(e){await tx.query('ROLLBACK');throw e;}finally{tx.release();}
+    }
+    if(body.action==='save-review-fields'){
+      const company=await ownedDossier(pool,user.email,String(body.id??''));
+      if(!company)return reply({error:'Досье недоступно.'},404);
+      const source=(await dossierSources(pool,user.email,company.id)).find(r=>r.id===body.sourceId);
+      if(!source||!source.payload.review)return reply({error:'Документ недоступен.'},404);
+      if(source.kind==='BKI')return reply({error:'Сводка БКИ предназначена только для сверки.'},409);
+      if(source.payload.ocr&&source.payload.ocr.through!==source.payload.ocr.total)return reply({error:'Дождитесь распознавания всех страниц.'},409);
+      const incoming=body.fields&&typeof body.fields==='object'?body.fields as Record<string,unknown>:null;
+      if(!incoming)return reply({error:'Передайте поля для сохранения.'},400);
+      const verifiedNext:Record<string,{value:string;page:number;fragment:string}>={...(source.payload.verified??{})};
+      for(const [key,rawVal] of Object.entries(incoming)){
+        if(typeof rawVal!=='string')continue;
+        const trimmed=rawVal.trim();
+        if(!trimmed||trimmed.length>400)continue;
+        const matches=source.payload.review.fields.filter(f=>f.key===key);
+        const field=matches.length===1?matches[0]:null;
+        if(!field)continue;
+        if(['borrower_inn','company_inn'].includes(field.key)&&trimmed!==company.inn)return reply({error:'ИНН документа не совпадает с досье.'},400);
+        if(source.kind==='BFO_REVIEW'&&/^\d{4}$/.test(field.key)&&nullableFinancialNumber(trimmed)===null)return reply({error:`Проверьте числовое значение строки ${field.key}.`},400);
+        verifiedNext[key]={value:trimmed,page:field.page??1,fragment:field.fragment??field.label};
+      }
+      const tx=await pool.connect();
+      try{
+        await tx.query('BEGIN');
+        await tx.query('SELECT id FROM company_dossiers WHERE id=$1 AND owner_email=$2 FOR UPDATE',[company.id,user.email]);
+        const stored=(await tx.query('SELECT payload FROM dossier_sources WHERE dossier_id=$1 AND source_id=$2',[company.id,source.id])).rows[0];
+        if(!stored){await tx.query('ROLLBACK');return reply({error:'Документ недоступен.'},404);}
+        let payload={...(stored.payload as PrivateSource),verified:verifiedNext};
+        if(source.kind==='BFO_REVIEW'){
+          const snapshot=reviewedFinancial(payload,company.inn)??autoFinancialFromReview(payload,company.inn);
+          if(snapshot){
+            payload={...payload,snapshot,envelope:snapshot.source};
+          }
+        }
+        await tx.query('UPDATE dossier_sources SET payload=$1 WHERE dossier_id=$2 AND source_id=$3',[JSON.stringify(payload),company.id,source.id]);
+        if(source.kind==='CREDIT_DOCUMENT'||source.kind==='BFO_REVIEW'){
+          const current=(await tx.query("SELECT id,payload FROM analyses WHERE owner_email=$1 AND company_inn=$2 AND archive_state='ACTIVE' ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE",[user.email,company.inn])).rows[0];
+          if(current){
+            const analysis=JSON.parse(String(current.payload)) as AnalysisResult;
+            const updated=withDossierSources(analysis,[{...source,payload}]);
+            await tx.query('UPDATE analyses SET payload=$1 WHERE owner_email=$2 AND id=$3',[JSON.stringify(updated),user.email,current.id]);
+          }
+        }
+        await tx.query('COMMIT');
+        return reply({saved:true,applied:Boolean(payload.snapshot)});
       }catch(e){await tx.query('ROLLBACK');throw e;}finally{tx.release();}
     }
     if(body.action==='manual-debt'){

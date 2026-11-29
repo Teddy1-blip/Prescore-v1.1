@@ -12,10 +12,29 @@ export const statementGroups = [
 export const statementCodes = {...BALANCE_CODES,...INCOME_CODES};
 export type StatementField = keyof typeof statementCodes;
 export type StatementCell = {value:number; original:number; confidence:string};
-export type StatementEvidence = {id:string; name:string; received:string; documentId:string|null; scale:number|null;
+export type StatementEvidence = {id:string; name:string; received:string; documentId:string|null; scale:number|null; sourceTag?:string;
   values:Partial<Record<StatementField,StatementCell>>};
 export type StatementPeriod = {id:string; period:FinancialStatementSnapshot['period']; selected:StatementEvidence; alternatives:StatementEvidence[]; difference:number|null; changes?:Partial<Record<StatementField,{value:number;previousDate:string}>>};
 export type StatementMatrix = {inn:string; through:string; interim:boolean; periods:StatementPeriod[]};
+function detectSourceTag(source:FinancialStatementSnapshot):string|undefined{
+  if(source.source.provider==='CHECKO')return 'Checko';
+  const parser=(source.source.parserVersion??'').toUpperCase();
+  const file=(source.source.fileName??'').toLowerCase();
+  if(parser.includes('OCR'))return 'OCR';
+  if(file.endsWith('.pdf')||parser.includes('EXTRACTOR')||parser.includes('PDF'))return 'PDF';
+  if(file.endsWith('.xlsx')||file.endsWith('.xls'))return 'Excel';
+  if(file.endsWith('.csv'))return 'CSV';
+  return undefined;
+}
+function sumPresent(values:StatementEvidence['values'],keys:StatementField[]):StatementCell|undefined{
+  const present=keys.map(k=>values[k]).filter((v):v is StatementCell=>Boolean(v));
+  if(!present.length)return undefined;
+  return {
+    value:present.reduce((acc,c)=>acc+c.value,0),
+    original:present.reduce((acc,c)=>acc+c.original,0),
+    confidence:present.every(c=>c.confidence==='HIGH')?'HIGH':'MEDIUM',
+  };
+}
 export function projectStatement(source:FinancialStatementSnapshot, documentId:string|null):StatementEvidence {
   const values:StatementEvidence['values']={};
   const fields={...source.balance,...source.income};
@@ -27,19 +46,34 @@ export function projectStatement(source:FinancialStatementSnapshot, documentId:s
       values[key]={value:fact.value!,original:fact.rawValue!,confidence:fact.confidence};
     }
   }
+  if(!values.NON_CURRENT_ASSETS){
+    const derived=sumPresent(values,['INTANGIBLE_ASSETS','FIXED_ASSETS']);
+    if(derived)values.NON_CURRENT_ASSETS=derived;
+  }
+  if(!values.CURRENT_ASSETS){
+    const derived=sumPresent(values,['INVENTORIES','INPUT_VAT','RECEIVABLES','SHORT_TERM_FIN_INVESTMENTS','CASH','OTHER_CURRENT_ASSETS']);
+    if(derived)values.CURRENT_ASSETS=derived;
+  }
+  if(!values.ASSETS_TOTAL && values.NON_CURRENT_ASSETS && values.CURRENT_ASSETS){
+    values.ASSETS_TOTAL=sumPresent(values,['NON_CURRENT_ASSETS','CURRENT_ASSETS']);
+  }
+  if(!values.BALANCE_TOTAL && values.EQUITY && (values.LONG_TERM_LIABILITIES||values.SHORT_TERM_LIABILITIES)){
+    values.BALANCE_TOTAL=sumPresent(values,['EQUITY','LONG_TERM_LIABILITIES','SHORT_TERM_LIABILITIES']);
+  }
   return {id:source.sourceId,name:source.source.fileName||source.source.sourceName||(source.sourceType==='BFO'?'Бухгалтерская отчётность':'Промежуточная отчётность'),
-    received:source.source.receivedAt,documentId,scale:source.confirmedScale,values};
+    received:source.source.receivedAt,documentId,scale:source.confirmedScale,sourceTag:detectSourceTag(source),values};
 }
 const ends=['03-31','06-30','09-30'];
+const quarterEnds=['03-31','06-30','09-30','12-31'] as const;
 export function validStatementPeriod(p:FinancialStatementSnapshot['period']){
   if(!validDate(p.asOf)||p.year!==Number(p.asOf!.slice(0,4)))return false;
   if(p.kind==='SNAPSHOT')return p.flowPeriodType==='UNKNOWN';
   if(!validDate(p.from)||!validDate(p.to)||p.to!==p.asOf||p.from!>p.to!||p.from!.slice(0,4)!==String(p.year))return false;
   if(p.kind==='ANNUAL')return p.flowPeriodType==='FULL_YEAR'&&p.monthsCovered===12&&p.from===p.year+'-01-01'&&p.to===p.year+'-12-31';
-  const quarter=ends.indexOf(p.to!.slice(5))+1;
+  const quarter=quarterEnds.indexOf(p.to!.slice(5) as typeof quarterEnds[number])+1;
   if(p.kind!=='INTERIM'||!quarter)return false;
   return p.flowPeriodType==='CUMULATIVE_YTD'?p.from===p.year+'-01-01'&&p.monthsCovered===quarter*3
-    :p.flowPeriodType==='STANDALONE_PERIOD'?p.monthsCovered===3&&p.from===p.year+'-'+['01','04','07'][quarter-1]+'-01':p.flowPeriodType==='UNKNOWN';
+    :p.flowPeriodType==='STANDALONE_PERIOD'?p.monthsCovered===3&&p.from===p.year+'-'+['01','04','07','10'][quarter-1]+'-01':p.flowPeriodType==='UNKNOWN';
 }
 export type StatementColumn={id:string;year:number;annual:boolean;title:string;basis:string;period?:StatementPeriod};
 export function statementColumns(matrix:StatementMatrix,history=false):StatementColumn[]{
@@ -71,6 +105,80 @@ export function statementColumns(matrix:StatementMatrix,history=false):Statement
     }
   }
   return columns;
+}
+
+function interimBasis(p:StatementPeriod):string{
+  return p.period.flowPeriodType==='CUMULATIVE_YTD'
+    ? p.period.monthsCovered+' мес. с начала года'
+    : p.period.flowPeriodType==='STANDALONE_PERIOD'
+      ? 'Отдельный квартал'
+      : 'Только баланс';
+}
+
+/**
+ * Interactive BfoMatrix column layout:
+ * - Annual group: 2022-2025 (or all available years in 'all'/'history' mode).
+ * - Interim group: all 4 quarters of 2025, all 4 quarters of 2026, plus any dynamically uploaded
+ *   interim periods (e.g. 2024 · 2 кв.) in chronological order.
+ */
+export function bfoMatrixColumns(matrix:StatementMatrix,range:'recent'|'all'|'history'='recent'):StatementColumn[]{
+  const periods=matrix.periods.filter(p=>p.period.asOf);
+  const annualPeriods=periods.filter(p=>p.period.kind==='ANNUAL');
+  const annualYearsSet=new Set<number>([2022,2023,2024,2025,...annualPeriods.map(p=>p.period.year!).filter(Boolean)]);
+  const sortedAnnualYears=[...annualYearsSet].sort((a,b)=>a-b);
+  const visibleAnnualYears=range==='recent'?sortedAnnualYears.slice(-4):sortedAnnualYears;
+  const columns:StatementColumn[]=visibleAnnualYears.map(year=>{
+    const period=annualPeriods.find(p=>p.period.year===year);
+    return {id:period?.id??'year-'+year,year,title:String(year),annual:true,basis:'Полный год',period};
+  });
+  const interimPeriods=periods.filter(p=>p.period.kind!=='ANNUAL');
+  if(!matrix.interim&&!interimPeriods.length)return columns;
+
+  const standardYears=new Set<number>([2025,2026]);
+  const dynamicPeriods=interimPeriods.filter(p=>!standardYears.has(p.period.year!));
+  type InterimEntry={sortKey:string;column:StatementColumn};
+  const interimEntries:InterimEntry[]=[];
+
+  for(const p of dynamicPeriods){
+    const asOf=p.period.asOf!;
+    const year=p.period.year!;
+    const qIdx=quarterEnds.indexOf(asOf.slice(5) as typeof quarterEnds[number]);
+    const title=qIdx>=0?`${year} · ${qIdx+1} кв.`:asOf;
+    interimEntries.push({
+      sortKey:asOf+':0:'+p.id,
+      column:{id:p.id,year,title,annual:false,basis:interimBasis(p),period:p},
+    });
+  }
+
+  for(const year of [2025,2026]){
+    for(const [index,end] of quarterEnds.entries()){
+      const date=`${year}-${end}`;
+      const title=`${year} · ${index+1} кв.`;
+      const matches=interimPeriods.filter(p=>p.period.asOf===date);
+      if(!matches.length){
+        interimEntries.push({
+          sortKey:date+':0',
+          column:{id:date,year,title,annual:false,basis:'',period:undefined},
+        });
+      }else{
+        for(const p of matches){
+          interimEntries.push({
+            sortKey:date+':1:'+p.id,
+            column:{id:p.id,year,title,annual:false,basis:interimBasis(p),period:p},
+          });
+        }
+      }
+    }
+    for(const p of interimPeriods.filter(p=>p.period.year===year&&!quarterEnds.includes(p.period.asOf!.slice(5) as typeof quarterEnds[number]))){
+      interimEntries.push({
+        sortKey:p.period.asOf!+':2:'+p.id,
+        column:{id:p.id,year,title:p.period.asOf!,annual:false,basis:interimBasis(p),period:p},
+      });
+    }
+  }
+
+  interimEntries.sort((a,b)=>a.sortKey.localeCompare(b.sortKey));
+  return [...columns,...interimEntries.map(e=>e.column)];
 }
 export const displayUnits:Record<number,string>={1:'₽',1000:'тыс. ₽',1000000:'млн ₽'};
 const numberFormat=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:8});

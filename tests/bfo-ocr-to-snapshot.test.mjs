@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reviewFields} from '../lib/document-poc/review-fields.ts';
-import {reviewedFinancial} from '../lib/workspace/reviewed-financial.ts';
+import {autoFinancialFromReview,reviewedFinancial} from '../lib/workspace/reviewed-financial.ts';
 
 const inn='5042149315'; // fabricated identity, no customer data
 const page=(n,text)=>({page:n,logicalPage:n,segment:'FULL',method:'OCR',text});
@@ -88,4 +88,34 @@ test('unprinted extra credit or revenue row cannot be injected as a verified fin
  assert.ok(normalized);
  assert.equal(normalized.balance.SHORT_TERM_BORROWINGS.value,null);
  assert.equal(normalized.income.REVENUE.value,120000);
+});
+test('autoFinancialFromReview builds READY interim 2024 Q2 snapshot directly from OCR fields without manual clicks',()=>{
+ const envelope={
+  sourceId:'bfo-review-q2-2024',sourceType:'OTHER',status:'PROCESSING',
+  companyInn:inn,receivedAt:'2026-11-29T10:00:00Z',
+  confidence:90,warnings:[],fileName:'БО за 2кв 24.pdf',
+ };
+ const review={
+  version:'PRESCORE-EXTRACTOR-1',
+  status:'INCOMPLETE',
+  issues:[],
+  fields:[
+   {key:'company_inn',label:'ИНН организации',value:inn,unit:'',page:1,fragment:'ИНН '+inn,status:'READ'},
+   {key:'statement_date',label:'Отчётная дата',value:'2024-06-30',unit:'',page:1,fragment:'за Январь - Июнь 2024 г.',status:'READ'},
+   {key:'statement_unit',label:'Единица отчётности',value:'тыс. ₽',unit:'',page:1,fragment:'тыс. руб.',status:'READ'},
+   {key:'2110',label:'Строка 2110',value:'45 000',unit:'тыс. ₽',page:2,fragment:'2110 45 000',status:'READ'},
+   {key:'2120',label:'Строка 2120',value:'(32 000)',unit:'тыс. ₽',page:2,fragment:'2120 (32 000)',status:'READ'},
+  ],
+ };
+ const snap=autoFinancialFromReview({envelope,review,ocr:{layout:'SINGLE',through:2,total:2,pages:[],warnings:[],version:'OCR'}},inn);
+ assert.ok(snap);
+ assert.equal(snap.source.status,'READY');
+ assert.equal(snap.source.sourceType,'QUARTERLY');
+ assert.equal(snap.period.kind,'INTERIM');
+ assert.equal(snap.period.year,2024);
+ assert.equal(snap.period.from,'2024-01-01');
+ assert.equal(snap.period.to,'2024-06-30');
+ assert.equal(snap.income.REVENUE.value,45000000);
+ assert.equal(snap.income.COST_OF_SALES.value,-32000000);
+ assert.equal(autoFinancialFromReview({envelope,review},'1111111111'),undefined);
 });

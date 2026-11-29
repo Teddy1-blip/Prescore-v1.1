@@ -313,6 +313,115 @@ function ClientV2Home({
   const planHorizons = report?.actionPlan.horizons ?? [];
   const primaryRecommendations = report?.recommendations.primary.slice(0, 3) ?? [];
 
+  const availability = model?.basic.sources.availability ?? [];
+  const hasSource = (key: string) => availability.some((s) => s.source === key && ['READY', 'PARTIAL', 'STALE'].includes(s.status));
+  const hasFinancials = hasSource('FINANCIAL_STATEMENTS');
+  const hasBureau = hasSource('CREDIT_HISTORY');
+  const staleOrFailed = availability.filter((s) => ['STALE', 'FAILED'].includes(s.status));
+  const readySources = availability.filter((s) => ['READY', 'PARTIAL'].includes(s.status));
+
+  const basicSignals: Array<{ key: string; tone: 'warning' | 'neutral'; tag: string; title: string; text: string }> = [];
+  if (model && !model.full) {
+    if (bank && bank.netCashFlow.value !== null && bank.netCashFlow.status !== 'UNKNOWN' && bank.netCashFlow.value < 0) {
+      basicSignals.push({
+        key: 'neg-cashflow',
+        tone: 'warning',
+        tag: 'Денежный поток',
+        title: 'Отрицательный чистый денежный поток',
+        text: `За период ${periodLabel} чистый денежный поток составил ${money(bank.netCashFlow.value)}. Проверьте кассовые разрывы и структуру списаний.`,
+      });
+    }
+    if (!hasStatements) {
+      basicSignals.push({
+        key: 'no-bank',
+        tone: 'warning',
+        tag: 'Нет выписки',
+        title: 'Банковские обороты не подключены',
+        text: 'Без банковской выписки 1С (.txt) или СберБизнес XLSX невозможно подтвердить регулярную выручку и обслуживание долга.',
+      });
+    }
+    if (!hasFinancials) {
+      basicSignals.push({
+        key: 'no-bfo',
+        tone: 'neutral',
+        tag: 'Нет БФО',
+        title: 'Бухгалтерская отчётность не загружена',
+        text: 'Баланс (Ф1) и отчёт о финансовых результатах (Ф2) нужны для оценки капитала, ликвидности и рентабельности.',
+      });
+    }
+    if (!hasBureau) {
+      basicSignals.push({
+        key: 'no-bki',
+        tone: 'neutral',
+        tag: 'Нет БКИ',
+        title: 'Кредитная история не приложена',
+        text: 'Отчёт БКИ (НБКИ, ОКБ или СБ БКИ) подтверждает действующий кредитный портфель и график платежей.',
+      });
+    }
+    if (staleOrFailed.length > 0) {
+      basicSignals.push({
+        key: 'stale-sources',
+        tone: 'warning',
+        tag: 'Актуальность',
+        title: 'Часть источников требует обновления',
+        text: `Проверьте в разделе «Документы»: ${staleOrFailed.map((s) => `${sourceLabel(s.source)} (${sourceState(s.status)})`).join(', ')}.`,
+      });
+    }
+  }
+
+  const basicSteps: Array<{ key: string; tag: string; title: string; text: string; target?: string; actionLabel?: string }> = [];
+  if (model && !model.full) {
+    if (!hasStatements && availableViews.includes('documents') && !readOnly) {
+      basicSteps.push({
+        key: 'step-bank',
+        tag: 'Шаг 1',
+        title: 'Загрузить банковскую выписку за 6–12 месяцев',
+        text: 'Подойдёт выписка 1С (.txt) или СберБизнес XLSX — расчёт оборотов и денежного потока запустится автоматически.',
+        target: 'documents',
+        actionLabel: 'Загрузить выписку',
+      });
+    }
+    if (!hasFinancials && availableViews.includes('bfo') && !readOnly) {
+      basicSteps.push({
+        key: 'step-bfo',
+        tag: basicSteps.length ? 'Шаг 2' : 'Шаг 1',
+        title: 'Добавить бухгалтерскую отчётность (Ф1 / Ф2)',
+        text: 'Загрузите годовой или квартальный баланс (PDF, Excel или CSV) — строки автоматически разложатся по кварталам.',
+        target: 'bfo',
+        actionLabel: 'Открыть БФО',
+      });
+    }
+    if (!hasBureau && availableViews.includes('documents') && !readOnly) {
+      basicSteps.push({
+        key: 'step-bki',
+        tag: `Шаг ${basicSteps.length + 1}`,
+        title: 'Приложить отчёт БКИ по компании',
+        text: 'Позволит сверить договорный график платежей с выпиской и рассчитать точную долговую ёмкость.',
+        target: 'documents',
+        actionLabel: 'Перейти в документы',
+      });
+    }
+    if (model.entitlement === 'BASIC' && availableViews.includes('billing')) {
+      basicSteps.push({
+        key: 'step-full',
+        tag: `Шаг ${basicSteps.length + 1}`,
+        title: 'Открыть полный кредитный профиль (FULL)',
+        text: 'Полный расчёт Atlas формирует Prescore Index, долговую ёмкость, подбор продуктов и пошаговый план 7-30-60.',
+        target: 'billing',
+        actionLabel: 'Условия доступа',
+      });
+    } else if (basicSteps.length === 0 && availableViews.includes('documents')) {
+      basicSteps.push({
+        key: 'step-refresh',
+        tag: 'Следующий шаг',
+        title: 'Проверить даты источников и обновить расчёт',
+        text: 'Ключевые категории загружены. Сверьте периоды документов и повторите обновление полного профиля Atlas.',
+        target: 'documents',
+        actionLabel: 'Проверить документы',
+      });
+    }
+  }
+
   if (!model) {
     return (
       <section className="cv2-page cv2-page-home" data-client-page="home" data-prescore-dashboard="v2">
@@ -423,9 +532,25 @@ function ClientV2Home({
             )}
           </header>
           {!model.full ? (
-            <p className="cv2-empty-note">
-              Детальная проверка стоп-факторов, рисков и ограничений доступна в полном профиле (FULL).
-            </p>
+            <div className="cv2-list">
+              {basicSignals.length > 0 ? (
+                basicSignals.slice(0, 4).map((sig) => (
+                  <article key={sig.key} className={'cv2-list-item ' + (sig.tone === 'warning' ? 'is-warning' : '')}>
+                    <div className="cv2-list-meta">
+                      <span className={'cv2-tag ' + (sig.tone === 'warning' ? 'cv2-tag-warning' : 'cv2-tag-neutral')}>
+                        {sig.tag}
+                      </span>
+                    </div>
+                    <h3>{sig.title}</h3>
+                    <p>{sig.text}</p>
+                  </article>
+                ))
+              ) : (
+                <p className="cv2-empty-note">
+                  По загруженным базовым данным критических сигналов не выявлено. Для глубокой проверки стоп-факторов и долговых рисков завершите расчёт полного профиля.
+                </p>
+              )}
+            </div>
           ) : riskClaims.length === 0 && limitationItems.length === 0 ? (
             <p className="cv2-empty-note">
               По проверенным источникам критические стоп-факторы и существенные кредитные риски не выделены.
@@ -479,9 +604,36 @@ function ClientV2Home({
             ) : null}
           </header>
           {!model.full ? (
-            <p className="cv2-empty-note">
-              Экспертные сильные стороны и пошаговый план 7 / 30 / 60 формируются в полном доступе (FULL).
-            </p>
+            <div className="cv2-list">
+              {(operatingFlow !== null || readySources.length > 0) && (
+                <article className="cv2-list-item is-positive">
+                  <div className="cv2-list-meta">
+                    <span className="cv2-tag cv2-tag-positive">Подтверждено сейчас</span>
+                  </div>
+                  <h3>Базовые данные компании загружены</h3>
+                  <p>
+                    {operatingFlow !== null ? `Подтверждены поступления ${operatingFlow} за ${periodLabel}. ` : ''}
+                    {readySources.length > 0
+                      ? `Активные источники: ${readySources.map((s) => sourceLabel(s.source)).join(', ')}.`
+                      : ''}
+                  </p>
+                </article>
+              )}
+              {basicSteps.slice(0, 3).map((step) => (
+                <article key={step.key} className="cv2-list-item">
+                  <div className="cv2-list-meta">
+                    <span className="cv2-tag cv2-tag-accent">{step.tag}</span>
+                  </div>
+                  <h3>{step.title}</h3>
+                  <p>{step.text}</p>
+                  {step.target && step.actionLabel && (
+                    <button type="button" className="cv2-tile-link" onClick={() => choose(step.target!)}>
+                      {step.actionLabel} <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
           ) : (
             <div className="cv2-list">
               {strengthItems.slice(0, 2).map((s) => (
