@@ -9,6 +9,30 @@ export async function requireApiUser() {
   return { ...user, email: user.email.trim().toLowerCase(), isAdmin: user.roles.includes("ADMIN") };
 }
 
+export const ADMIN_CLIENT_HEADER = "x-prescore-client-email";
+
+export function resolveWorkspaceOwner(
+  request: Request,
+  user: { email: string; isAdmin: boolean },
+): { ownerEmail: string; actingAsClient: boolean } {
+  const selfEmail = user.email.trim().toLowerCase();
+  if (!user.isAdmin) {
+    return { ownerEmail: selfEmail, actingAsClient: false };
+  }
+  let target = (request.headers.get(ADMIN_CLIENT_HEADER) ?? "").trim().toLowerCase();
+  if (!target) {
+    try {
+      target = (new URL(request.url).searchParams.get("asClient") ?? "").trim().toLowerCase();
+    } catch {
+      target = "";
+    }
+  }
+  if (!target || target === selfEmail || target.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+    return { ownerEmail: selfEmail, actingAsClient: false };
+  }
+  return { ownerEmail: target, actingAsClient: true };
+}
+
 export function unauthorized() {
   return Response.json({ error: "Требуется вход в защищённый кабинет" }, { status: 401 });
 }

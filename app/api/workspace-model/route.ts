@@ -7,7 +7,7 @@ import { loadWorkspaceModelV1, parseSavedAnalysis, readWorkspaceOperations, type
 import { ownedDossier } from "../../../lib/workspace/dossier.ts";
 import { dossierSources } from "../../../lib/workspace/dossier-sources.ts";
 import { buildDossierAnchorAnalysis, withDossierSources } from "../../../lib/workspace/dossier-bank.ts";
-import { readableAnalysis, requireApiUser } from "../api-auth";
+import { readableAnalysis, requireApiUser, resolveWorkspaceOwner } from "../api-auth";
 
 import {cashEvidence} from "../../../lib/workspace/cash-evidence.ts";
 import {isCashSeries} from "../../../lib/workspace/cash-series.ts";
@@ -49,15 +49,16 @@ export async function GET(request: Request) {
     };
 
     if (!analysisId && dossierId) {
+      const { ownerEmail } = resolveWorkspaceOwner(request, user);
       const pool = runtime.DB.pool;
-      const company = await ownedDossier(pool, user.email, dossierId);
+      const company = await ownedDossier(pool, ownerEmail, dossierId);
       if (!company) return json({ version: "PRESCORE-WORKSPACE-MODEL-1.0.0", state: "NOT_FOUND", analysisId: "" }, 404);
       const existing = await db.prepare("SELECT id FROM analyses WHERE owner_email = ? AND company_inn = ? AND archive_state = 'ACTIVE' ORDER BY created_at DESC, id DESC LIMIT 1")
-        .bind(user.email, company.inn).first<{ id: string }>();
+        .bind(ownerEmail, company.inn).first<{ id: string }>();
       if (existing?.id) {
         analysisId = existing.id;
       } else {
-        const allRows = await dossierSources(pool, user.email, company.id);
+        const allRows = await dossierSources(pool, ownerEmail, company.id);
         if (!allRows.length) return json({ version: "PRESCORE-WORKSPACE-MODEL-1.0.0", state: "NOT_FOUND", analysisId: "" }, 404);
         const now = new Date().toISOString();
         const today = now.slice(0, 10);
@@ -78,7 +79,7 @@ export async function GET(request: Request) {
         const next = withDossierSources(anchor, allRows);
         await db.prepare(`INSERT INTO analyses (id, company_name, company_inn, file_name, period_from, period_to, score, grade, readiness, payload, owner_email, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(next.id, next.companyName, next.companyInn, next.fileName, next.periodFrom, next.periodTo, next.score, next.grade, next.readiness, JSON.stringify(next), user.email, next.createdAt).run();
+          .bind(next.id, next.companyName, next.companyInn, next.fileName, next.periodFrom, next.periodTo, next.score, next.grade, next.readiness, JSON.stringify(next), ownerEmail, next.createdAt).run();
         analysisId = next.id;
       }
     }

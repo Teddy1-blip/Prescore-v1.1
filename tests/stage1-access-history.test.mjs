@@ -45,27 +45,14 @@ test('control page checks ADMIN and the Studio route requires an internal develo
  for(const roles of [['CLIENT'],['AGENT']]){user={roles};await assert.rejects(control.default(),/REDIRECT:\/dashboard/);}
  user=null;await assert.rejects(control.default(),/LOGIN_REQUIRED/);
  user={roles:['CLIENT','ADMIN']};assert.ok((await control.default()).type);
- const old=load('app/admin/page.tsx', {
+ const adminHome=load('app/admin/page.tsx', {
    'next/navigation': navigation, 'react/jsx-runtime': await import('react/jsx-runtime'),
-   'next/link': {default: ({href,children}) => React.createElement('a',{href},children)},
-   'next/headers': {headers: async () => new Headers()},
-   '../../lib/auth/server': {getAuthSession: async () => user ? {user} : null},
+   '../chatgpt-auth': {requireChatGPTUser: async () => { if(!user) throw Error('LOGIN_REQUIRED'); return user; }},
+   './admin-clients': {AdminClientsHome: () => React.createElement('div',null,'ADMIN_CLIENTS_HOME')},
  });
- const previousEnv=process.env;
- try {
-   process.env={...previousEnv,NODE_ENV:'production',PRESCORE_STUDIO_INTERNAL:'1'};
-   for(const roles of [[],['CLIENT'],['AGENT'],['ADMIN']]){
-     user={roles};await assert.rejects(old.default(),/NOT_FOUND/);
-   }
-   process.env.NODE_ENV='development';
-   process.env.PRESCORE_STUDIO_INTERNAL='0';
-   await assert.rejects(old.default(),/NOT_FOUND/);
-   process.env.PRESCORE_STUDIO_INTERNAL='1';
-   for(const identity of [null,{roles:['CLIENT']},{roles:['AGENT']}]){
-     user=identity;await assert.rejects(old.default(),/NOT_FOUND/);
-   }
-   user={roles:['ADMIN']};assert.match(renderToStaticMarkup(await old.default()),/href="\/admin\/studio"/);
- } finally {process.env=previousEnv;}
+ for(const roles of [['CLIENT'],['AGENT']]){user={roles};await assert.rejects(adminHome.default(),/REDIRECT:\/dashboard/);}
+ user=null;await assert.rejects(adminHome.default(),/LOGIN_REQUIRED/);
+ user={roles:['ADMIN']};assert.match(renderToStaticMarkup(await adminHome.default()),/ADMIN_CLIENTS_HOME/);
  for(const file of ['app/login/page.tsx','app/components/landing-v3/landing.tsx'])assert.doesNotMatch(fs.readFileSync(file,'utf8'),/href=["']\/(?:admin|prescore-control)/);
 });
 test('shared shell exposes only released navigation and no admin link in client or broker navigation',async()=>{

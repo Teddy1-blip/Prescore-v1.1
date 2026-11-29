@@ -151,7 +151,13 @@ export function ClientShell(p: Workspace) {
     if (item) {
       if (item.id !== p.dossier?.id) {
         const path = p.workspacePath ?? '/dashboard';
-        location.assign(path + '?' + new URLSearchParams({ dossierId: item.id, view: p.view }));
+        const currentClient = new URLSearchParams(location.search).get('client');
+        const nextParams = new URLSearchParams({
+          ...(currentClient ? { client: currentClient } : {}),
+          dossierId: item.id,
+          view: p.view,
+        });
+        location.assign(path + '?' + nextParams.toString());
       }
     } else if (id) p.select(id);
   };

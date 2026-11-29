@@ -7,7 +7,7 @@ import { analysisForStorage, type AnalysisResult } from "../../../lib/prescore";
 import { compareCreditPortfolio, type CreditHistoryReport } from "../../../lib/credit-history";
 import type { QuarterlyFinancialReport } from "../../../lib/quarterly-report";
 import { applyAnalysisControls, readControlState } from "../../../lib/admin-controls";
-import { readableAnalysis, requireApiUser, unauthorized } from "../api-auth";
+import { readableAnalysis, requireApiUser, resolveWorkspaceOwner, unauthorized } from "../api-auth";
 import { analysisView, resolveAnalysisTier } from "../../../lib/entitlements";
 import { structuredAttachmentIsUntrusted } from "../../../lib/credit-engine/source-foundation";
 import { withHistoryPurpose } from '../../../lib/workspace/history';
@@ -136,8 +136,10 @@ function safeJson(value: string) {
 }
 
 export async function GET(request: Request) {
-  const user = await requireApiUser();
-  if (!user) return unauthorized();
+  const actor = await requireApiUser();
+  if (!actor) return unauthorized();
+  const { ownerEmail } = resolveWorkspaceOwner(request, actor);
+  const user = { ...actor, email: ownerEmail };
   try {
     const db = await getDatabase();
     // The landing page needs labels and IDs, not dozens of full credit payloads.
@@ -203,8 +205,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const user = await requireApiUser();
-  if (!user) return unauthorized();
+  const actor = await requireApiUser();
+  if (!actor) return unauthorized();
+  const { ownerEmail } = resolveWorkspaceOwner(request, actor);
+  const user = { ...actor, email: ownerEmail };
   try {
     const db = await getDatabase();
     await ensureSchema(db);
@@ -376,25 +380,58 @@ export async function POST(request: Request) {
   }
 }
 
+const ADMIN_ALLOWED_DEAL_STATUSES = new Set([
+  "Отправлена",
+  "В работе у поддержки",
+  "Передана в банки",
+  "Есть предложение",
+  "Закрыта",
+  "Одобрена",
+  "Отклонена",
+  "Выдана",
+  "Отменена клиентом",
+]);
+
 export async function PATCH(request: Request) {
-  const user = await requireApiUser();
-  if (!user) return unauthorized();
+  const actor = await requireApiUser();
+  if (!actor) return unauthorized();
+  const { ownerEmail } = resolveWorkspaceOwner(request, actor);
   try {
     const db = await getDatabase();
     await ensureSchema(db);
-    const body = await request.json() as { id?: string; status?: string };
+    const body = await request.json() as { id?: string; status?: string; comment?: string; nextAction?: string };
     if (!body.id || !body.status) return Response.json({ error: "Нужны id и status" }, { status: 400 });
+    if (actor.isAdmin) {
+      if (!ADMIN_ALLOWED_DEAL_STATUSES.has(body.status)) {
+        return Response.json({ error: "Недопустимый статус заявки" }, { status: 400 });
+      }
+      const existing = await db.prepare("SELECT status, next_action AS nextAction FROM deals WHERE id = ? LIMIT 1")
+        .bind(body.id).first<{ status?: string; nextAction?: string }>();
+      if (!existing?.status) return Response.json({ error: "Заявка не найдена" }, { status: 404 });
+      const now = new Date().toISOString();
+      const comment = String(body.comment ?? "").trim().slice(0, 500);
+      const nextAction = String(body.nextAction ?? "").trim().slice(0, 200) || comment || existing.nextAction || body.status;
+      await db.batch([
+        db.prepare("UPDATE deals SET status = ?, next_action = ?, updated_at = ? WHERE id = ?").bind(body.status, nextAction, now, body.id),
+        db.prepare("UPDATE agent_applications SET status = ?, next_action = ?, updated_at = ? WHERE id = ?").bind(body.status, nextAction, now, body.id),
+        db.prepare("INSERT INTO application_status_history (id, application_id, from_status, to_status, actor_role, actor_email, public_comment, created_at) VALUES (?, ?, ?, ?, 'ADMIN', ?, ?, ?)")
+          .bind(crypto.randomUUID(), body.id, existing.status, body.status, actor.email, comment || `Статус обновлён администратором: ${body.status}`, now),
+        db.prepare("INSERT INTO audit_log (id, entity_type, entity_id, action, actor_role, actor_email, metadata, created_at) VALUES (?, 'APPLICATION', ?, 'STATUS_CHANGE', 'ADMIN', ?, ?, ?)")
+          .bind(crypto.randomUUID(), body.id, actor.email, JSON.stringify({ from: existing.status, to: body.status }), now),
+      ]);
+      return Response.json({ ok: true, status: body.status });
+    }
     if (body.status !== "Отменена клиентом") return Response.json({ error: "Статус меняет брокер или администратор; клиент может только отменить заявку" }, { status: 403 });
-    const currentRows = await db.batch([db.prepare(`SELECT status FROM deals WHERE id = ? AND owner_email = ? AND (EXISTS(SELECT 1 FROM analyses owned WHERE owned.id=deals.analysis_id AND owned.archive_state='ACTIVE' AND owned.owner_email=deals.owner_email) OR EXISTS(SELECT 1 FROM agent_applications ap WHERE ap.id=deals.id AND ${brokerApplicationSQL('ap','deals.owner_email')})) LIMIT 1`).bind(body.id, user.email)]);
+    const currentRows = await db.batch([db.prepare(`SELECT status FROM deals WHERE id = ? AND owner_email = ? AND (deals.analysis_id = '' OR EXISTS(SELECT 1 FROM analyses owned WHERE owned.id=deals.analysis_id AND owned.archive_state='ACTIVE' AND owned.owner_email=deals.owner_email) OR EXISTS(SELECT 1 FROM agent_applications ap WHERE ap.id=deals.id AND ${brokerApplicationSQL('ap','deals.owner_email')})) LIMIT 1`).bind(body.id, ownerEmail)]);
     const current = String((currentRows[0]?.results as Array<{ status?: string }>)[0]?.status || "");
     if (!current) return Response.json({ error: "Заявка не найдена" }, { status: 404 });
     if (["Выдана", "Закрыта", "Отклонена", "Отменена клиентом"].includes(current)) return Response.json({ error: "Завершённую заявку нельзя отменить" }, { status: 409 });
     const now = new Date().toISOString();
     await db.batch([
-      db.prepare("UPDATE deals SET status = ?, next_action = 'Заявка отменена клиентом', updated_at = ? WHERE id = ? AND owner_email = ?").bind(body.status, now, body.id, user.email),
+      db.prepare("UPDATE deals SET status = ?, next_action = 'Заявка отменена клиентом', updated_at = ? WHERE id = ? AND owner_email = ?").bind(body.status, now, body.id, ownerEmail),
       db.prepare("UPDATE agent_applications SET status = ?, next_action = 'Заявка отменена клиентом', updated_at = ? WHERE id = ?").bind(body.status, now, body.id),
-      db.prepare("INSERT INTO application_status_history (id, application_id, from_status, to_status, actor_role, actor_email, public_comment, created_at) VALUES (?, ?, ?, ?, 'CLIENT', ?, 'Клиент отменил заявку', ?)").bind(crypto.randomUUID(), body.id, current, body.status, user.email, now),
-      db.prepare("INSERT INTO audit_log (id, entity_type, entity_id, action, actor_role, actor_email, metadata, created_at) VALUES (?, 'APPLICATION', ?, 'CANCEL', 'CLIENT', ?, '{}', ?)").bind(crypto.randomUUID(), body.id, user.email, now),
+      db.prepare("INSERT INTO application_status_history (id, application_id, from_status, to_status, actor_role, actor_email, public_comment, created_at) VALUES (?, ?, ?, ?, 'CLIENT', ?, 'Клиент отменил заявку', ?)").bind(crypto.randomUUID(), body.id, current, body.status, actor.email, now),
+      db.prepare("INSERT INTO audit_log (id, entity_type, entity_id, action, actor_role, actor_email, metadata, created_at) VALUES (?, 'APPLICATION', ?, 'CANCEL', 'CLIENT', ?, '{}', ?)").bind(crypto.randomUUID(), body.id, actor.email, now),
     ]);
     return Response.json({ ok: true });
   } catch (error) {

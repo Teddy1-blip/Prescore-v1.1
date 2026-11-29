@@ -48,7 +48,21 @@ export function clientSectionTitle(view:string){
 export default function ClientWorkspace(){
  return <ClientWorkspaceView/>;
 }
-export function ClientWorkspaceView({presentation='v2'}:{presentation?:'legacy'|'v2'}={}){
+export function ClientWorkspaceView({presentation='v2',asClient,adminMode=false}:{presentation?:'legacy'|'v2';asClient?:string;adminMode?:boolean}={}){
+ const normalizedAsClient=(asClient??'').trim().toLowerCase();
+ useEffect(()=>{
+  if(!normalizedAsClient||typeof window==='undefined')return;
+  const originalFetch=window.fetch.bind(window);
+  window.fetch=(input:RequestInfo|URL,init?:RequestInit)=>{
+   const rawUrl=typeof input==='string'?input:input instanceof URL?input.toString():input.url;
+   const isInternalApi=rawUrl.startsWith('/api/')||rawUrl.startsWith(window.location.origin+'/api/');
+   if(!isInternalApi)return originalFetch(input,init);
+   const headers=new Headers(init?.headers??(input instanceof Request?input.headers:undefined));
+   if(!headers.has('x-prescore-client-email'))headers.set('x-prescore-client-email',normalizedAsClient);
+   return originalFetch(input,{...init,headers});
+  };
+  return ()=>{window.fetch=originalFetch;};
+ },[normalizedAsClient]);
  const [analyses,setAnalyses]=useState<StoredAnalysis[]>([]),[deals,setDeals]=useState<Deal[]|null>(null),[selectedId,setSelectedId]=useState(''),[view,setView]=useState('home'),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[readOnly,setReadOnly]=useState(false),[revision,setRevision]=useState(0),[modules,setModules]=useState<Record<string,boolean>>({}),[modulesLoading,setModulesLoading]=useState(true);
  const [operationsError,setOperationsError]=useState(''),[operationsLoading,setOperationsLoading]=useState(false),[uploadReceipt,setUploadReceipt]=useState<{id:string;receipt:UploadReceipt}|null>(null);
  const [dossierId,setDossierId]=useState(''),[dossierInn,setDossierInn]=useState(''),[agentWorkspace,setAgentWorkspace]=useState(false);
@@ -63,16 +77,17 @@ export function ClientWorkspaceView({presentation='v2'}:{presentation?:'legacy'|
  const unavailable=state.error==='Эта версия анализа недоступна.'||state.error.startsWith('Сессия завершена');
  const selected=unavailable?undefined:analyses.find(a=>a.id===selectedId),model=selected?state.model:null;
  const locked=readOnly||!!model?.access.readOnly;
- useEffect(()=>{const c=new AbortController();const q=new URLSearchParams(window.location.search),client=q.get('client');scope.current=client??'';
+ useEffect(()=>{const c=new AbortController();const q=new URLSearchParams(window.location.search),client=normalizedAsClient?null:q.get('client');scope.current=client??'';
  const initialView=resolveClientView(q.get('view'));
  const initialEndpoint=client?`/api/workspace?client=${encodeURIComponent(client)}&from=agent`:initialView==='applications'?'/api/workspace':'/api/workspace?projection=summary';
+ const apiHeaders=normalizedAsClient?{'x-prescore-client-email':normalizedAsClient}:undefined;
  async function initialize(){
-  const response=await fetch(initialEndpoint,{signal:c.signal,cache:'no-store'});
+  const response=await fetch(initialEndpoint,{signal:c.signal,cache:'no-store',headers:apiHeaders});
   if(!response.ok)throw Error(response.status===401?'Сессия завершена. Войдите в кабинет повторно.':response.status===403?'Нет доступа к этому кабинету.':'Не удалось открыть кабинет.');
   const data=await response.json(),rows:StoredAnalysis[]=data.analyses??[];
   let directory:{id:string;inn:string}[]=[];
   if(!client&&!data.readOnly){
-   const result=await fetch('/api/dossier',{signal:c.signal,cache:'no-store'});
+   const result=await fetch('/api/dossier',{signal:c.signal,cache:'no-store',headers:apiHeaders});
    if(!result.ok)throw Error('Не удалось загрузить список компаний. Обновите кабинет.');
    const listing=await result.json();
    if(c.signal.aborted)return;
@@ -80,21 +95,22 @@ export function ClientWorkspaceView({presentation='v2'}:{presentation?:'legacy'|
    setOwnerTestWorkspace(listing.ownerTestWorkspace===true);
   }
   if(c.signal.aborted)return;
-  let remembered='';try{remembered=sessionStorage.getItem('prescore.selectedDossier')??'';}catch{}
-  const {dossier,version}=resolveClientSelection(q,directory,rows,remembered);
+  let remembered='';if(!normalizedAsClient)try{remembered=sessionStorage.getItem('prescore.selectedDossier')??'';}catch{}
+  const selectionQuery=normalizedAsClient?(()=>{const p=new URLSearchParams(q);p.delete('client');return p;})():q;
+  const {dossier,version}=resolveClientSelection(selectionQuery,directory,rows,remembered);
   const id=initialView==='upload'?'':version;
   setAgentWorkspace(!!client);setCompanies(directory);setAnalyses(rows);
   setDeals(initialEndpoint==='/api/workspace?projection=summary'?null:data.deals??[]);setReadOnly(!!data.readOnly);
   setDossierId(dossier?.id??'');setDossierInn(dossier?.inn??'');selection.current=id;setSelectedId(id);setView(initialView);
   if(dossier){
-   try{sessionStorage.setItem('prescore.selectedDossier',dossier.id);}catch{}
+   if(!normalizedAsClient)try{sessionStorage.setItem('prescore.selectedDossier',dossier.id);}catch{}
    const url=new URL(window.location.href);url.searchParams.set('dossierId',dossier.id);
    if(id)url.searchParams.set('analysisId',id);else url.searchParams.delete('analysisId');
    window.history.replaceState(null,'',url);
   }
  }
  void initialize().catch(e=>{if(!c.signal.aborted)setError(e.message);}).finally(()=>{if(!c.signal.aborted)setLoading(false);});
- fetch('/api/modules',{signal:c.signal}).then(r=>r.json()).then(d=>setModules(d.modules??{})).catch(()=>{}).finally(()=>{if(!c.signal.aborted)setModulesLoading(false);});return()=>c.abort();},[]);
+ fetch('/api/modules',{signal:c.signal}).then(r=>r.json()).then(d=>setModules(d.modules??{})).catch(()=>{}).finally(()=>{if(!c.signal.aborted)setModulesLoading(false);});return()=>c.abort();},[normalizedAsClient]);
  function choose(v:string,section?:string){if(v!=='home')setCompanyEntry(0);setView(v);const url=new URL(window.location.href);
   if(v==='analysis'&&section)url.searchParams.set('section',section);
   else if(v!==view)url.searchParams.delete('section');
@@ -156,7 +172,7 @@ export function ClientWorkspaceView({presentation='v2'}:{presentation?:'legacy'|
  const currentMatrix=sourcesVisible&&financialDossier?.matrix&&
    (!dossierId||financialDossier.company.id===dossierId)&&(!selected||financialDossier.company.inn===selected.companyInn)&&
    (dossierId||selected)?financialDossier.matrix:null;
- const currentWorkspacePath=typeof window!=='undefined'&&window.location.pathname.startsWith('/dashboard-next')?'/dashboard-next':'/dashboard';
+ const currentWorkspacePath=typeof window!=='undefined'?(window.location.pathname.startsWith('/admin/client')?'/admin/client':window.location.pathname.startsWith('/dashboard-next')?'/dashboard-next':'/dashboard'):'/dashboard';
  const currentDeals=(deals??[]).filter(d=>(selected&&d.analysisId===selectedId)||(dossierId&&d.dossierId===dossierId));
  return <DossierMatrixContext.Provider value={currentMatrix}><ClientShell presentation={presentation} workspacePath={currentWorkspacePath} buyerBalances={ownerTestWorkspace&&buyerData?.id===dossierId?buyerData.balances:null} onAddCompany={openCompanyEntry} key={dossierId||selectedId} companies={companies} dossier={dossierId?{id:dossierId,inn:dossierInn}:undefined} selected={selected} analyses={unavailable||error?[]:analyses} model={model} retry={refresh} locked={locked||loading||modulesLoading} select={chooseAnalysis} add={addDeal} deals={deals??[]}
  renderPage={showApproved} view={view} choose={choose} availableViews={availableViews} context={<div className="pc-company"><b>{companyName}</b><span>{selected?'ИНН '+(model?.basic.analysis.company.inn??selected.companyInn):'Кредитный профиль компании'}{model?' · '+date(model.basic.analysis.period.from)+' — '+date(model.basic.analysis.period.to):''}{locked?' · Режим просмотра':''}</span></div>}>
@@ -176,7 +192,7 @@ export function ClientWorkspaceView({presentation='v2'}:{presentation?:'legacy'|
    {model.basic.bankingFacts.balanceCheck?.state==='MISMATCH'&&<p>Проверка остатков выявила расхождение. Сверьте начальный и конечный остатки с выпиской.</p>}
    <button type="button" onClick={()=>choose('banking')}>Открыть движение денег</button></section>}
  {view==='home'&&uploadReceipt?.id===selectedId&&uploadReceipt?.receipt.screeningResults?.some(s=>s.status!=='ACCEPTED')&&<ScreeningSummary receipt={uploadReceipt.receipt} open/>}
- <LivePage>{loading||modulesLoading?<p role="status">Загружаем кабинет…</p>:disabled?<p>Раздел временно недоступен.</p>:view==='bfo'?null:view==='upload'?(locked?<p>Загрузка выписок недоступна в режиме чтения. Выберите доступный раздел в меню.</p>:<Analyze key={selectedId} dossierId={dossierId||undefined} onResult={accept}/>):!selected?(selectedId?<p role="alert">Этот анализ больше недоступен. Откройте обзор или создайте новый.</p>:!error&&(view==='home'&&!dossierId?<EmptyHome start={availableViews.includes('upload')?()=>choose('upload'):undefined}/>:view==='applications'&&dossierId?(operationsReady&&!operationsError?<Crm key={'dossier-apps:'+dossierId} readOnly={locked} deals={currentDeals} analyses={[]} selected={null} addDeal={addDeal} updateDeal={updateDeal}/>:<p role="status">Загружаем заявки…</p>):dossierId&&['home','banking','bfo','counterparties','obligations','documents','analysis','calendar','actions','financing','billing'].includes(view)?null:<Panel title={clientSectionTitle(view)}><p>Выберите компанию для работы с её источниками.</p>{['banking','documents'].includes(view)&&availableViews.includes('upload')&&<button className="pc-primary" onClick={()=>choose('upload')}>Новый анализ</button>}</Panel>)):needsModel&&state.loading?<p role="status">Загружаем финансовую картину…</p>:needsModel&&(state.error||!model)?<><p role="alert">{state.error||'Не удалось открыть анализ.'} <button onClick={refresh}>Повторить</button><button onClick={()=>choose('documents')}>Открыть документы</button></p><WorkspaceDiagnosticBlock model={model} diagnosticMessage={state.diagnostic}/></>:selected&&<>
+ <LivePage>{loading||modulesLoading?<p role="status">Загружаем кабинет…</p>:disabled?<p>Раздел временно недоступен.</p>:view==='bfo'?null:view==='upload'?(locked?<p>Загрузка выписок недоступна в режиме чтения. Выберите доступный раздел в меню.</p>:<Analyze key={selectedId} dossierId={dossierId||undefined} onResult={accept}/>):!selected?(selectedId?<p role="alert">Этот анализ больше недоступен. Откройте обзор или создайте новый.</p>:!error&&(view==='home'&&!dossierId?<EmptyHome start={availableViews.includes('upload')?()=>choose('upload'):undefined}/>:view==='applications'&&dossierId?(operationsReady&&!operationsError?<Crm key={'dossier-apps:'+dossierId} readOnly={locked} adminMode={adminMode} deals={currentDeals} analyses={[]} selected={null} addDeal={addDeal} updateDeal={updateDeal}/>:<p role="status">Загружаем заявки…</p>):dossierId&&['home','banking','bfo','counterparties','obligations','documents','analysis','calendar','actions','financing','billing'].includes(view)?null:<Panel title={clientSectionTitle(view)}><p>Выберите компанию для работы с её источниками.</p>{['banking','documents'].includes(view)&&availableViews.includes('upload')&&<button className="pc-primary" onClick={()=>choose('upload')}>Новый анализ</button>}</Panel>)):needsModel&&state.loading?<p role="status">Загружаем финансовую картину…</p>:needsModel&&(state.error||!model)?<><p role="alert">{state.error||'Не удалось открыть анализ.'} <button onClick={refresh}>Повторить</button><button onClick={()=>choose('documents')}>Открыть документы</button></p><WorkspaceDiagnosticBlock model={model} diagnosticMessage={state.diagnostic}/></>:selected&&<>
  {!needsModel&&state.error&&<><p role="alert">{state.error} Это не означает, что документы отсутствуют. <button onClick={refresh}>Повторить загрузку сводки</button></p><WorkspaceDiagnosticBlock model={model} diagnosticMessage={state.diagnostic}/></>}
  {view==='billing'&&<ClientBilling key={selectedId} analysisId={selectedId} readOnly={locked}/>}
  {view==='home'&&model&&!showApproved&&<ClientOverview key={selectedId} model={model} choose={choose} retry={refresh}/>} 
@@ -185,11 +201,11 @@ export function ClientWorkspaceView({presentation='v2'}:{presentation?:'legacy'|
  {view==='bfo'&&model&&<FinancialStatements model={model}/>}
  {view==='analysis'&&model&&<FullCreditAnalysis key={selectedId} compactHeader={showApproved} statementMatrix={currentMatrix?<BfoMatrix matrix={currentMatrix}/>:null} model={model} dossierId={locked||agentWorkspace?undefined:dossierId} retry={refresh}/>}
   {view==='actions'&&model&&(model.full?<ActionPlan key={selectedId} model={model}/>:<FullAccessNotice model={model} retry={refresh} diagnosticMessage={state.diagnostic}/>)}
- {view==='financing'&&model&&<><div className="pc-page-title"><div><h1>Финансирование</h1><p>Цель, параметры и подходящие механизмы финансирования</p></div></div><FinancingRequest key={selectedId+'-request'} model={model} saved={refresh}/><FinancingProducts model={model} showHeading={false}/>{operationsReady&&!operationsError&&<Crm key={selectedId+'-financing-deals'} readOnly={locked} deals={currentDeals} analyses={[selected]} selected={selected} addDeal={addDeal} updateDeal={updateDeal}/>} {!operationsReady&&!operationsError&&<p role="status">Загружаем заявки и переписку…</p>}</>}
+ {view==='financing'&&model&&<><div className="pc-page-title"><div><h1>Финансирование</h1><p>Цель, параметры и подходящие механизмы финансирования</p></div></div><FinancingRequest key={selectedId+'-request'} model={model} saved={refresh}/><FinancingProducts model={model} showHeading={false}/>{operationsReady&&!operationsError&&<Crm key={selectedId+'-financing-deals'} readOnly={locked} adminMode={adminMode} deals={currentDeals} analyses={[selected]} selected={selected} addDeal={addDeal} updateDeal={updateDeal}/>} {!operationsReady&&!operationsError&&<p role="status">Загружаем заявки и переписку…</p>}</>}
  {view==='obligations'&&<>{model?<DebtPortfolio key={selectedId} model={model} embedded={showApproved}/>:<div className="pc-page-title"><div><h1>Обязательства</h1><p>Добавьте отчёт БКИ или кредитный договор в досье компании.</p></div></div>}</>}
  {view==='documents'&&<><div className="pc-page-title"><div><h1>Документы</h1><p>Комплект источников и файлы компании</p></div></div>{!locked&&<nav className="pc-source-actions" aria-label="Добавить источники анализа"><a href="#dossier-intake">Добавить документ в досье</a></nav>}{model&&<DocumentSources model={model} readOnly={locked} externalEnabled={modules.company!==false} saved={locked?undefined:refreshSource}/>}{!locked&&<BrokerPermissions key={selectedId+'-permissions'} analysisId={selectedId}/>}</>}
  {view==='applications'&&!operationsReady&&!operationsError&&<p role="status">Загружаем заявки…</p>}
- {view==='applications'&&operationsReady&&!operationsError&&<><div className="pc-page-title"><div><h1>Заявки</h1><p>Сохранённые заявки, статусы и переписка</p></div><button disabled={operationsLoading} onClick={()=>void refresh()}>{operationsLoading?'Обновляем…':'Обновить'}</button></div><Crm key={selectedId} readOnly={locked} deals={currentDeals} analyses={[selected]} selected={selected} addDeal={addDeal} updateDeal={updateDeal}/>{!locked&&<RecipientApplications key={selectedId} analysis={selected} saved={refresh}/>}</>}
+ {view==='applications'&&operationsReady&&!operationsError&&<><div className="pc-page-title"><div><h1>Заявки</h1><p>Сохранённые заявки, статусы и переписка</p></div><button disabled={operationsLoading} onClick={()=>void refresh()}>{operationsLoading?'Обновляем…':'Обновить'}</button></div><Crm key={selectedId} readOnly={locked} adminMode={adminMode} deals={currentDeals} analyses={[selected]} selected={selected} addDeal={addDeal} updateDeal={updateDeal}/>{!locked&&<RecipientApplications key={selectedId} analysis={selected} saved={refresh}/>}</>}
  {view==='analyst'&&model&&(model.full||model.entitlement==='FULL'?<AiAnalyst key={selectedId} analysisId={selectedId}/>:<FullAccessNotice model={model} retry={refresh} diagnosticMessage={state.diagnostic}/>)}
  </>}</LivePage>
  {view!=='documents'&&view!=='home'&&sourcesWidget}

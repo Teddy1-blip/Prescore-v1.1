@@ -11,15 +11,17 @@ import {getRuntime} from "../../../lib/platform/runtime";
 import { analysisForStorage, analyzeBankStatements, screenBankStatements, type StatementInput } from "../../../lib/prescore";
 import { sha256Hex } from "../../../lib/credit-engine/source-foundation";
 import { applyAnalysisControls, readControlState } from "../../../lib/admin-controls";
-import { requireApiUser, unauthorized } from "../api-auth";
+import { requireApiUser, resolveWorkspaceOwner, unauthorized } from "../api-auth";
 import { analysisView, ensureFreeEntitlement, grantFullEntitlement, resolveAnalysisTier } from "../../../lib/entitlements";
 
 const MAX_FILES = 30;
 const MAX_SOURCE_LENGTH = 60 * 1024 * 1024;
 
 export async function POST(request: Request) {
-  const user = await requireApiUser();
-  if (!user) return unauthorized();
+  const actor = await requireApiUser();
+  if (!actor) return unauthorized();
+  const { ownerEmail } = resolveWorkspaceOwner(request, actor);
+  const user = { ...actor, email: ownerEmail };
   let stage='BANK_DECODE';
   try {
     const body = await request.json() as { dossierId?:string; statements?: Array<{fileName?:string;text?:string;base64?:string}> };

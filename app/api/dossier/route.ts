@@ -20,13 +20,15 @@ import {ownedDossier,saveDossier,dossierAnalysisCatalog} from '../../../lib/work
 import {dossierTier,visibleProjection} from '../../../lib/workspace/dossier-view';
 import {dossierSources} from '../../../lib/workspace/dossier-sources';
 import {FullRequired,InputError,importSource,uploadKinds} from '../../../lib/workspace/dossier-import';
-import {requireApiUser,unauthorized} from '../api-auth';
+import {requireApiUser,resolveWorkspaceOwner,unauthorized} from '../api-auth';
 export const dynamic='force-dynamic';
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 export async function GET(request:Request){
-  const user=await requireApiUser();if(!user)return unauthorized();
+  const actor=await requireApiUser();if(!actor)return unauthorized();
+  const {ownerEmail}=resolveWorkspaceOwner(request,actor);
+  const user={...actor,email:ownerEmail};
   const pool=getRuntime().DB.pool,id=new URL(request.url).searchParams.get('id');
-  if(!id)return reply({ownerTestWorkspace:stagingOwnerWorkspace(user.email),companies:(await pool.query('SELECT id,company_inn AS inn FROM company_dossiers WHERE owner_email=$1 ORDER BY created_at DESC,id',[user.email])).rows});
+  if(!id)return reply({ownerTestWorkspace:stagingOwnerWorkspace(actor.email),companies:(await pool.query('SELECT id,company_inn AS inn FROM company_dossiers WHERE owner_email=$1 ORDER BY created_at DESC,id',[user.email])).rows});
   const company=await ownedDossier(pool,user.email,id);
   if(!company)return reply({error:'Досье недоступно.'},404);
   const snapshotId=new URL(request.url).searchParams.get('snapshotId');
@@ -42,7 +44,9 @@ export async function GET(request:Request){
   return reply({company,...result,versions});
 }
 export async function POST(request:Request){
-  const user=await requireApiUser();if(!user)return unauthorized();
+  const actor=await requireApiUser();if(!actor)return unauthorized();
+  const {ownerEmail}=resolveWorkspaceOwner(request,actor);
+  const user={...actor,email:ownerEmail};
   let stage='DOSSIER_REQUEST';
   try{
     const env=getRuntime(),pool=env.DB.pool;

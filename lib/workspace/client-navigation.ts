@@ -7,7 +7,9 @@ export type CompanyChoice={id:string;inn:string};
 type BankVersion={id:string;companyInn:string;historyPurpose?:string;createdAt?:string;periodTo?:string};
 
 export function clientWorkspacePath(pathname?:string){
- return pathname?.replace(/\/$/,'')==='/dashboard-next'?'/dashboard-next':'/dashboard';
+ const clean=pathname?.replace(/\/$/,'');
+ if(clean==='/admin/client')return '/admin/client';
+ return clean==='/dashboard-next'?'/dashboard-next':'/dashboard';
 }
 
 export function latestCompanyVersion(versions:BankVersion[],inn:string){

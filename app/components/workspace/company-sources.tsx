@@ -46,7 +46,7 @@ const bankXlsxWarningLabels:Record<string,string>={
 const kinds:Record<string,string[]>={calendar:['CALENDAR_SHEET'],banking:['ACCOUNT_51','BANK_XLSX'],bfo:['BFO','QUARTERLY','BFO_REVIEW'],obligations:['BKI','DEBT_LEDGER','CREDIT_DOCUMENT'],counterparties:['COUNTERPARTIES','COMMERCIAL_DOCUMENT'],documents:['BANK_QUESTIONNAIRE','BANK_XLSX','ACCOUNT_51','BFO','QUARTERLY','BKI','COUNTERPARTIES','DEBT_LEDGER','BFO_REVIEW','CREDIT_DOCUMENT','COMMERCIAL_DOCUMENT','CALENDAR_SHEET']};
 const onUrlChange=(notify:()=>void)=>{window.addEventListener('popstate',notify);return()=>window.removeEventListener('popstate',notify);};
 const activeWorkspacePath=()=>clientWorkspacePath(typeof window==='undefined'?undefined:window.location.pathname);
-const dossierHref=(id:string,view:string)=>activeWorkspacePath()+'?'+new URLSearchParams({dossierId:id,view});
+const dossierHref=(id:string,view:string)=>{const params=new URLSearchParams({dossierId:id,view});const activeClient=typeof window==='undefined'?null:new URLSearchParams(window.location.search).get('client');if(activeClient)params.set('client',activeClient);return activeWorkspacePath()+'?'+params;};
 async function read<T>(url:string,options?:RequestInit):Promise<T>{
  const unavailable='Связь с сервисом прервалась. Обновите сведения досье, чтобы проверить результат.';
  let response:Response;

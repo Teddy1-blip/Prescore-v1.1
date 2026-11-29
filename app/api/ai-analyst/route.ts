@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { loadWorkspaceModelV1, readWorkspaceOperations } from "../../../lib/workspace/service.ts";
 import type { WorkspaceModelV1 } from "../../../lib/workspace/model.ts";
 import { AI_ANALYST_PROMPT_VERSION, AI_ANALYST_SYSTEM_PROMPT, ANALYST_QUESTIONS, analystTopic, type CanonicalAnalystContextV1, buildBasicAnalystContext, buildBasicLocalAnalystAnswer, buildLocalAnalystAnswer, buildSanitizedCreditContext, sanitizeAnalystQuestion } from "../../../lib/ai-credit-analyst";
-import { readableAnalysis, requireApiUser, unauthorized } from "../api-auth";
+import { readableAnalysis, requireApiUser, resolveWorkspaceOwner, unauthorized } from "../api-auth";
 import { resolveAnalysisTier } from "../../../lib/entitlements";
 
 type Statement = { bind: (...values: unknown[]) => Statement; first: <T = unknown>() => Promise<T | null>; all: <T = unknown>() => Promise<{ results?: T[] }>; run: () => Promise<unknown> };
@@ -93,6 +93,7 @@ function publicMessage(row: AiMessage) {
 export async function GET(request: Request) {
   const user = await requireApiUser();
   if (!user) return unauthorized();
+  const { ownerEmail } = resolveWorkspaceOwner(request, user);
   const analysisId = new URL(request.url).searchParams.get("analysisId") || "";
   try {
     const { db, apiKey, model } = await runtime();
@@ -102,7 +103,7 @@ export async function GET(request: Request) {
     if (denied) return denied;
     const workspace = source as WorkspaceModelV1;
     const version = contextVersion(workspace);
-    const conversationId = `${analysisId}:${user.email}`;
+    const conversationId = `${analysisId}:${ownerEmail}`;
     const rows = await db.prepare("SELECT id, role, content, created_at AS createdAt FROM ai_messages WHERE conversation_id = ? AND id LIKE ? ORDER BY created_at DESC, id DESC LIMIT 40").bind(conversationId, version+":%").all<AiMessage>();
     return Response.json({ available: true, providerConnected: Boolean(apiKey && model), mode: apiKey && model ? "provider" : "rules", version, messages: (rows.results ?? []).reverse().map(publicMessage), promptVersion: AI_ANALYST_PROMPT_VERSION }, { headers: { "Cache-Control":"private, no-store", Vary:"Cookie, Authorization" } });
   } catch {
@@ -113,6 +114,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const user = await requireApiUser();
   if (!user) return unauthorized();
+  const { ownerEmail } = resolveWorkspaceOwner(request, user);
   const started = Date.now();
   let conversationId = "";
   let usageId = "";
@@ -132,13 +134,13 @@ export async function POST(request: Request) {
     const workspace = source as WorkspaceModelV1;
     const version = contextVersion(workspace);
     if (body.version && body.version !== version) return Response.json({error:"Версия анализа изменилась. Откройте актуальный диалог.",version},{status:409});
-    conversationId = `${analysisId}:${user.email}`;
+    conversationId = `${analysisId}:${ownerEmail}`;
     const now = new Date().toISOString();
     const sinceMinute = new Date(Date.now() - 60_000).toISOString();
     const sinceDay = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     await db.prepare(`INSERT INTO ai_conversations (id, analysis_id, owner_email, analysis_version, prompt_version, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET analysis_version = excluded.analysis_version, prompt_version = excluded.prompt_version, updated_at = excluded.updated_at`)
-      .bind(conversationId, analysisId, user.email, version, AI_ANALYST_PROMPT_VERSION, now, now).run();
+      .bind(conversationId, analysisId, ownerEmail, version, AI_ANALYST_PROMPT_VERSION, now, now).run();
     // Serialize quota reservations for this viewer. The provider call runs outside the transaction.
     request.signal.throwIfAborted();
     const reservationId=crypto.randomUUID();

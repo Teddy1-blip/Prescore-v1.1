@@ -3,16 +3,17 @@ import {getRuntime} from '../../../lib/platform/runtime';
 import {analysisForStorage, type AnalysisResult} from '../../../lib/prescore';
 import {LEGAL_REGISTRY_VERSION, activeLegalReceipt, legalRegistryView} from '../../../lib/legal-registry';
 import {verifyLegalSource, LegalIntakeError, LEGAL_PDF_MAX_BYTES} from '../../../lib/legal-registry-server';
-import {requireApiUser, unauthorized} from '../api-auth';
+import {requireApiUser, resolveWorkspaceOwner, unauthorized} from '../api-auth';
 
 export async function POST(request: Request) {
   const user = await requireApiUser(); if (!user) return unauthorized();
+  const { ownerEmail } = resolveWorkspaceOwner(request, user);
   try {
     const form = await request.formData(), analysisId = String(form.get('analysisId') ?? ''), file = form.get('file');
     const db = getRuntime().DB;
     const row = await db.prepare("SELECT payload, owner_email AS ownerEmail FROM analyses WHERE archive_state = 'ACTIVE' AND id = ? LIMIT 1").bind(analysisId).first<{payload:string;ownerEmail:string}>();
-    // Intake is owner-only, including for an assigned broker and an administrator.
-    if (!row || row.ownerEmail !== user.email) return Response.json({error:'Анализ не найден в вашем кабинете'}, {status:404});
+    // Intake is owner-only (or admin explicitly acting in that client's workspace context).
+    if (!row || row.ownerEmail !== ownerEmail) return Response.json({error:'Анализ не найден в вашем кабинете'}, {status:404});
     if (!(file instanceof File) || !file.name.toLowerCase().endsWith('.pdf')) throw new LegalIntakeError('LEGAL_PDF_REQUIRED',415);
     if (file.size > LEGAL_PDF_MAX_BYTES) throw new LegalIntakeError('LEGAL_FILE_SIZE_INVALID',413);
     const analysis = JSON.parse(row.payload) as AnalysisResult;
