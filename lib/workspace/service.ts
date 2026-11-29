@@ -180,14 +180,18 @@ export async function loadWorkspaceModelV1(analysisId: string, dependencies: Wor
     }
     return workspace;
   } catch (error) {
+    const errStage = error instanceof CanonicalUnavailable ? error.stage : stage;
+    const errReason = error instanceof CanonicalUnavailable ? error.reason : safeReason(error);
     console.error('[atlas] buildCanonicalCreditAnalysis failed', {
       analysisId,
-      stage,
-      reason: error instanceof CanonicalUnavailable ? error.reason : safeReason(error),
+      stage: errStage,
+      reason: errReason,
       error: error instanceof Error ? { name: error.name, message: error.message } : String(error),
     });
     return { ...base, state: "READY_BASIC", fullAvailability: "UNAVAILABLE",
-      limitations: { code: "CANONICAL_REPORT_UNAVAILABLE" }, diagnostic: failureDiagnostic(stage, error) };
+      limitations: { code: "CANONICAL_REPORT_UNAVAILABLE" },
+      unavailableReason: `${errStage}:${errReason}`,
+      diagnostic: failureDiagnostic(stage, error) };
   }
 }
 

@@ -16,14 +16,17 @@ import {publicText} from '../../../lib/credit-engine/client-report/copy';
 import {indexGapGuidance,capacityGapGuidance,obligationScheduleGuidance} from '../../../lib/workspace/credit-coverage-guidance';
 import {RiskSections, ExpertiseSection, RecommendationsSection} from './profile-sections';
 import {DecisionHistory} from './client-decision-history';
+import {useApplyApplication} from './approved/live-shell';
 
 export function FinancingProducts({model,embedded=false,showHeading=true}:{model:WorkspaceModelV1;embedded?:boolean;showHeading?:boolean}){
+ const apply=useApplyApplication();
  const r=model.full?.report;
  if(!r)return <FullAccessNotice model={model}/>;
  const candidates=model.full!.canonical.productSelection.candidates;
  const products=[...r.productFit.primary,...r.productFit.other].filter(p=>candidates.some(c=>c.productFamily===p.family && (c.preliminary||!['UNKNOWN','NOT_APPLICABLE'].includes(c.fitLevel))));
  return <>
-  {showHeading&&<div className="pc-page-title"><div>{embedded?<h2>Финансирование</h2>:<h1>Финансирование</h1>}<p>Какие механизмы подходят профилю компании и что нужно уточнить до обращения к кредитору</p></div></div>}
+  {showHeading&&<div className="pc-page-title"><div>{embedded?<h2>Финансирование</h2>:<h1>Финансирование</h1>}<p>Какие механизмы подходят профилю компании и что нужно уточнить до обращения к кредитору</p></div>{apply&&<button type="button" className="btn primary" onClick={()=>apply('')}>Подать заявку без звонков</button>}</div>}
+  {!showHeading&&apply&&<div className="pc-banking-actions"><button type="button" className="btn primary" onClick={()=>apply('')}>Подать заявку без звонков</button></div>}
   <p className="pc-analysis-section-note">{r.productFit.bankSeparation}</p>
   <div className="pc-products">{products.map(p=><Panel key={p.id} title={p.title}>
    <div className="pc-statusline"><span className="pc-badge">{p.fit}</span></div>
@@ -32,6 +35,7 @@ export function FinancingProducts({model,embedded=false,showHeading=true}:{model
    <p><b>Связь с долговой ёмкостью:</b> {p.capacity}</p>
    <p><b>Запрос:</b> {p.requested}</p>
    {p.missing.length>0&&<><h3>До подачи нужно уточнить</h3><ul>{p.missing.map((s,i)=><li key={i}>{s}</li>)}</ul></>}
+   {apply&&<p><button type="button" className="btn primary" onClick={()=>apply(p.title)}>Подать заявку без звонков</button></p>}
    <Why model={model} ids={[p.claimId]}/>
   </Panel>)}</div>
   {!embedded && r.analysisV3?.scenarios.length ? <Panel title="Сценарии обслуживания долга"><div className="pc-canonical av-report"><Financing model={r}/></div></Panel> : null}

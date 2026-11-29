@@ -118,6 +118,13 @@ async function ensureSchema(db: RuntimeDatabase) {
     "ALTER TABLE deals ADD COLUMN application_group_id TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE deals ADD COLUMN consent_at TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE deals ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE deals ADD COLUMN term_months INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE deals ADD COLUMN contact_channel TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE deals ADD COLUMN contact_value TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE deals ADD COLUMN comment TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE deals ADD COLUMN attached_package TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE deals ADD COLUMN company_inn TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE deals ADD COLUMN dossier_id TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE analyses ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''",
   ]) {
     try { await db.prepare(statement).run(); } catch { /* column already exists */ }
@@ -161,7 +168,7 @@ export async function GET(request: Request) {
       const access = await readableAnalysis<{ payload: string; companyInn: string; ownerEmail: string }>(db, requestedId, user);
       if (!access) return Response.json({ error: "Досье не найдено или не закреплено за вашим кабинетом" }, { status: 404 });
       const [dealResult, historyResult] = await db.batch([
-        db.prepare("SELECT id, analysis_id AS analysisId, company_name AS companyName, product, amount, status, owner, next_action AS nextAction, bank, application_group_id AS applicationGroupId, consent_at AS consentAt, created_at AS createdAt, updated_at AS updatedAt FROM deals WHERE analysis_id = ? ORDER BY updated_at DESC LIMIT 100").bind(requestedId),
+        db.prepare("SELECT id, analysis_id AS analysisId, company_name AS companyName, company_inn AS companyInn, dossier_id AS dossierId, product, amount, term_months AS termMonths, contact_channel AS contactChannel, contact_value AS contactValue, comment, attached_package AS attachedPackage, status, owner, next_action AS nextAction, bank, application_group_id AS applicationGroupId, consent_at AS consentAt, created_at AS createdAt, updated_at AS updatedAt FROM deals WHERE analysis_id = ? ORDER BY updated_at DESC LIMIT 100").bind(requestedId),
         db.prepare(`SELECT h.id, h.application_id AS applicationId, h.from_status AS fromStatus, h.to_status AS toStatus,
           h.actor_role AS actorRole, h.public_comment AS publicComment, h.created_at AS createdAt
           FROM application_status_history h JOIN deals d ON d.id = h.application_id
@@ -176,11 +183,11 @@ export async function GET(request: Request) {
     }
     const [analysisResult, dealResult, historyResult] = await db.batch([
       db.prepare("SELECT payload FROM analyses WHERE archive_state = 'ACTIVE' AND owner_email = ? ORDER BY created_at DESC LIMIT 50").bind(user.email),
-      db.prepare(`SELECT id, analysis_id AS analysisId, company_name AS companyName, product, amount, status, owner, next_action AS nextAction, bank, application_group_id AS applicationGroupId, consent_at AS consentAt, created_at AS createdAt, updated_at AS updatedAt FROM deals WHERE NOT EXISTS (SELECT 1 FROM analyses archived WHERE archived.id=deals.analysis_id AND archived.archive_state<>'ACTIVE') AND owner_email = ? AND (EXISTS(SELECT 1 FROM analyses owned WHERE owned.id=deals.analysis_id AND owned.owner_email=deals.owner_email) OR EXISTS(SELECT 1 FROM agent_applications ap WHERE ap.id=deals.id AND ${brokerApplicationSQL('ap','deals.owner_email')})) ORDER BY updated_at DESC LIMIT 100`).bind(user.email),
+      db.prepare(`SELECT id, analysis_id AS analysisId, company_name AS companyName, company_inn AS companyInn, dossier_id AS dossierId, product, amount, term_months AS termMonths, contact_channel AS contactChannel, contact_value AS contactValue, comment, attached_package AS attachedPackage, status, owner, next_action AS nextAction, bank, application_group_id AS applicationGroupId, consent_at AS consentAt, created_at AS createdAt, updated_at AS updatedAt FROM deals WHERE NOT EXISTS (SELECT 1 FROM analyses archived WHERE archived.id=deals.analysis_id AND archived.archive_state<>'ACTIVE') AND owner_email = ? AND (deals.analysis_id = '' OR EXISTS(SELECT 1 FROM analyses owned WHERE owned.id=deals.analysis_id AND owned.owner_email=deals.owner_email) OR EXISTS(SELECT 1 FROM agent_applications ap WHERE ap.id=deals.id AND ${brokerApplicationSQL('ap','deals.owner_email')})) ORDER BY updated_at DESC LIMIT 100`).bind(user.email),
       db.prepare(`SELECT h.id, h.application_id AS applicationId, h.from_status AS fromStatus, h.to_status AS toStatus,
         h.actor_role AS actorRole, h.public_comment AS publicComment, h.created_at AS createdAt
         FROM application_status_history h JOIN deals d ON d.id = h.application_id
-        WHERE NOT EXISTS (SELECT 1 FROM analyses archived WHERE archived.id=d.analysis_id AND archived.archive_state<>'ACTIVE') AND d.owner_email = ? AND (EXISTS(SELECT 1 FROM analyses owned WHERE owned.id=d.analysis_id AND owned.owner_email=d.owner_email) OR EXISTS(SELECT 1 FROM agent_applications ap WHERE ap.id=d.id AND ${brokerApplicationSQL('ap','d.owner_email')})) ORDER BY h.created_at ASC LIMIT 1000`).bind(user.email),
+        WHERE NOT EXISTS (SELECT 1 FROM analyses archived WHERE archived.id=d.analysis_id AND archived.archive_state<>'ACTIVE') AND d.owner_email = ? AND (d.analysis_id = '' OR EXISTS(SELECT 1 FROM analyses owned WHERE owned.id=d.analysis_id AND owned.owner_email=d.owner_email) OR EXISTS(SELECT 1 FROM agent_applications ap WHERE ap.id=d.id AND ${brokerApplicationSQL('ap','d.owner_email')})) ORDER BY h.created_at ASC LIMIT 1000`).bind(user.email),
     ]);
     const storedAnalyses = (analysisResult.results as Array<{ payload: string }>).map((row) => safeJson(row.payload) as AnalysisResult | null).filter((item): item is AnalysisResult => Boolean(item));
     const analyses = await Promise.all(storedAnalyses.map(async (item) => {
@@ -256,43 +263,65 @@ export async function POST(request: Request) {
       const item = body.deal;
       const id = String(item.id || crypto.randomUUID());
       const analysisId = String(item.analysisId || "");
+      const dossierId = String(item.dossierId || "");
+      const companyInnInput = String(item.companyInn || "").replace(/\D/g, "");
       const companyName = String(item.companyName || "").trim();
       const product = String(item.product || "").trim();
-      if (!analysisId || !companyName || !product) return Response.json({ error: "Заполните компанию и продукт" }, { status: 400 });
-      const ownership = await db.batch([db.prepare("SELECT owner_email AS ownerEmail FROM analyses WHERE archive_state = 'ACTIVE' AND id = ? LIMIT 1").bind(analysisId)]);
-      if (String((ownership[0]?.results as Array<{ ownerEmail?: string }>)[0]?.ownerEmail || "") !== user.email && !user.isAdmin) return Response.json({ error: "Нет доступа к анализу" }, { status: 403 });
+      const noCallsBrokerFlow = item.noCallsBrokerFlow === true;
+      const consentAt = String(item.consentAt || "").trim();
+      if ((!analysisId && !dossierId) || !companyName || !product) return Response.json({ error: "Заполните компанию и продукт" }, { status: 400 });
+      if (noCallsBrokerFlow && !consentAt) return Response.json({ error: "Подтвердите согласие на передачу данных компании в банки-партнёры" }, { status: 400 });
+      let verifiedInn = companyInnInput;
+      if (analysisId) {
+        const ownership = await db.batch([db.prepare("SELECT owner_email AS ownerEmail, company_inn AS companyInn FROM analyses WHERE archive_state = 'ACTIVE' AND id = ? LIMIT 1").bind(analysisId)]);
+        const ownerRow = (ownership[0]?.results as Array<{ ownerEmail?: string; companyInn?: string }>)[0];
+        if (String(ownerRow?.ownerEmail || "") !== user.email && !user.isAdmin) return Response.json({ error: "Нет доступа к анализу" }, { status: 403 });
+        if (!verifiedInn && ownerRow?.companyInn) verifiedInn = String(ownerRow.companyInn);
+      } else if (dossierId) {
+        const dossierRow = await db.prepare("SELECT company_inn AS companyInn FROM company_dossiers WHERE id = ? AND owner_email = ? LIMIT 1").bind(dossierId, user.email).first<{ companyInn?: string }>();
+        if (!dossierRow && !user.isAdmin) return Response.json({ error: "Нет доступа к досье компании" }, { status: 403 });
+        if (!verifiedInn && dossierRow?.companyInn) verifiedInn = String(dossierRow.companyInn);
+      }
+      const termMonths = Math.max(0, Math.min(180, Math.trunc(Number(item.termMonths) || 0)));
+      const contactChannel = String(item.contactChannel || "").trim().slice(0, 60);
+      const contactValue = String(item.contactValue || "").trim().slice(0, 140);
+      const comment = String(item.comment || "").trim().slice(0, 500);
+      const attachedPackage = String(item.attachedPackage || "").trim().slice(0, 400);
+      const initialStatus = String(item.status || (noCallsBrokerFlow ? "Отправлена" : "Новая"));
+      const initialOwner = String(item.owner || (noCallsBrokerFlow ? "Поддержка Prescore" : "Не назначен"));
+      const initialNext = String(item.nextAction || (noCallsBrokerFlow ? "Письменная связь через поддержку" : "Связаться с клиентом"));
+      const historyComment = noCallsBrokerFlow ? "Заявка без звонков отправлена в поддержку с пакетом досье" : "Создан черновик заявки";
       const findSaved=async()=>{
         const saved=await db.prepare("SELECT id, analysis_id AS analysisId, product, amount, bank, owner_email AS ownerEmail FROM deals WHERE id = ? LIMIT 1").bind(id).first<{id:string;analysisId:string;product:string;amount:number;bank:string;ownerEmail:string}>();
         if(!saved)return null;
         return saved.ownerEmail===user.email&&saved.analysisId===analysisId&&saved.product===product&&Number(saved.amount)===(Number(item.amount)||0)&&saved.bank===String(item.bank||"")?Response.json({deal:{...item,id},replayed:true}):Response.json({error:"Этот идентификатор уже использован для другой заявки"},{status:409});
       };
       const replay=await findSaved();if(replay)return replay;
+      const nowIso = new Date().toISOString();
       try{await db.batch([
         db.prepare(`INSERT INTO deals
-        (id, analysis_id, company_name, product, amount, status, owner, next_action, bank, application_group_id, consent_at, owner_email, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(id, analysisId, companyName, product, Number(item.amount) || 0, String(item.status || "Новая"), String(item.owner || "Не назначен"), String(item.nextAction || "Связаться с клиентом"), String(item.bank || ""), String(item.applicationGroupId || ""), String(item.consentAt || ""), user.email, new Date().toISOString(), new Date().toISOString()),
+        (id, analysis_id, company_name, company_inn, dossier_id, product, amount, term_months, contact_channel, contact_value, comment, attached_package, status, owner, next_action, bank, application_group_id, consent_at, owner_email, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id, analysisId, companyName, verifiedInn, dossierId, product, Number(item.amount) || 0, termMonths, contactChannel, contactValue, comment, attachedPackage, initialStatus, initialOwner, initialNext, String(item.bank || ""), String(item.applicationGroupId || ""), consentAt, user.email, nowIso, nowIso),
 
-        db.prepare("INSERT INTO application_status_history (id, application_id, from_status, to_status, actor_role, actor_email, public_comment, created_at) VALUES (?, ?, '', ?, 'CLIENT', ?, 'Создан черновик заявки', ?)").bind(crypto.randomUUID(), id, String(item.status || "Новая"), user.email, new Date().toISOString()),
-        db.prepare("INSERT INTO audit_log (id, entity_type, entity_id, action, actor_role, actor_email, metadata, created_at) VALUES (?, 'APPLICATION', ?, 'CREATE', 'CLIENT', ?, ?, ?)").bind(crypto.randomUUID(), id, user.email, JSON.stringify({ product, bank: String(item.bank || "") }), new Date().toISOString()),
+        db.prepare("INSERT INTO application_status_history (id, application_id, from_status, to_status, actor_role, actor_email, public_comment, created_at) VALUES (?, ?, '', ?, 'CLIENT', ?, ?, ?)").bind(crypto.randomUUID(), id, initialStatus, user.email, historyComment, nowIso),
+        db.prepare("INSERT INTO audit_log (id, entity_type, entity_id, action, actor_role, actor_email, metadata, created_at) VALUES (?, 'APPLICATION', ?, 'CREATE', 'CLIENT', ?, ?, ?)").bind(crypto.randomUUID(), id, user.email, JSON.stringify({ product, bank: String(item.bank || ""), noCallsBrokerFlow, contactChannel }), nowIso),
       ]);}catch(error){const replay=await findSaved();if(replay)return replay;throw error;}
       try {
-        const rows = await db.batch([db.prepare("SELECT company_inn AS companyInn FROM analyses WHERE archive_state = 'ACTIVE' AND id = ? LIMIT 1").bind(analysisId)]);
-        const companyInn = String((rows[0]?.results as Array<{ companyInn?: string }> | undefined)?.[0]?.companyInn || "");
-        if (companyInn) {
+        if (verifiedInn && analysisId) {
           const recipient=await assignedBroker(db,analysisId);
-          if(!recipient)return Response.json({deal:{...item,id},brokerSync:'NO_UNIQUE_CONFIRMED_ASSIGNMENT'},{status:201});
+          if(!recipient)return Response.json({deal:{...item,id,status:initialStatus,companyInn:verifiedInn},brokerSync:'NO_UNIQUE_CONFIRMED_ASSIGNMENT'},{status:201});
           const agentCode=recipient.code;
-          const foundLead=(await db.prepare('SELECT id FROM agent_leads WHERE agent_code=? AND company_inn=? AND lower(email)=? ORDER BY created_at DESC LIMIT 1').bind(agentCode,companyInn,user.email).first<{id:string}>())?.id;
+          const foundLead=(await db.prepare('SELECT id FROM agent_leads WHERE agent_code=? AND company_inn=? AND lower(email)=? ORDER BY created_at DESC LIMIT 1').bind(agentCode,verifiedInn,user.email).first<{id:string}>())?.id;
           const leadId=foundLead||crypto.randomUUID();
           const now = new Date().toISOString();
           if (!foundLead) await db.prepare(`INSERT OR IGNORE INTO agent_leads (id, agent_code, company_name, company_inn, contact_name, phone, email, source, status, subscription_status, consent_at, created_at, updated_at) VALUES (?, ?, ?, ?, '', '', '', 'Клиентский кабинет', 'Подготовка заявки', 'Активна', ?, ?, ?)`)
-            .bind(leadId, agentCode, companyName, companyInn, String(item.consentAt || now), now, now).run();
+            .bind(leadId, agentCode, companyName, verifiedInn, String(consentAt || now), now, now).run();
           await db.prepare(`INSERT OR REPLACE INTO agent_applications (id, agent_code, lead_id, analysis_id, company_name, bank, product, requested_amount, calculated_limit, reward_rate_bps, status, next_action, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Подготовка заявки', ?, ?, ?)`)
-            .bind(id, agentCode, leadId, analysisId, companyName, String(item.bank || "Выбор банка"), product, Number(item.amount) || 0, Number(item.amount) || 0, String(item.nextAction || "Проверить комплект документов"), now, now).run();
+            .bind(id, agentCode, leadId, analysisId, companyName, String(item.bank || "Выбор банка"), product, Number(item.amount) || 0, Number(item.amount) || 0, initialNext, now, now).run();
         }
       } catch { /* заявка клиента сохранена; синхронизацию брокеру можно повторить */ }
-      return Response.json({ deal: { ...item, id } }, { status: 201 });
+      return Response.json({ deal: { ...item, id, status: initialStatus, companyInn: verifiedInn } }, { status: 201 });
     }
     if (body.type === "applications" && body.applications?.length) {
       const analysisId = String(body.analysisId || "");

@@ -130,6 +130,8 @@ export type WorkspaceModelV1 = {
     };
   };
   limitations?: { code: "CANONICAL_REPORT_UNAVAILABLE" };
+  /** Short safe stage:reason code when FULL canonical calculation is unavailable. */
+  unavailableReason?: string;
   /** Safe operational status, not an analytical result or an entitlement grant. */
   diagnostic?: import("../credit-engine/production/diagnostics.ts").CanonicalDiagnosticV1;
 };

@@ -47,6 +47,9 @@ for(const [name,request]of Object.entries({timeout:async()=>{throw Error('secret
 }
 test('provider missing configuration and nonofficial endpoint fail safely',async()=>{
  assert.equal(configuredProvider({}),null);
+ assert.equal(configuredProvider({DEEPSEEK_API_KEY:'test-key'})?.modelName,'deepseek-chat');
+ assert.equal(configuredProvider({DEEPSEEK_API_KEY:'test-key',AI_PROVIDER:'local'}),null);
+ assert.equal(configuredProvider({DEEPSEEK_API_KEY:'test-key',AI_PROVIDER:'disabled'}),null);
  assert.throws(()=>new DeepSeekProvider({...config,baseUrl:'https://evil.example'}),/ENDPOINT/);
  assert.equal((await generateWithFallback(null,[],()=> 'Local facts')).mode,'rules');
 });

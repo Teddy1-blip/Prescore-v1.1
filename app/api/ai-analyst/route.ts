@@ -23,7 +23,7 @@ async function runtime() {
   return {
     db: env.DB as unknown as Database,
     apiKey: String(values.DEEPSEEK_API_KEY ?? ""),
-    model: String(values.DEEPSEEK_MODEL ?? ""),
+    model: String(values.DEEPSEEK_MODEL ?? "").trim() || "deepseek-chat",
     baseUrl: String(values.DEEPSEEK_BASE_URL ?? "https://api.deepseek.com"),
     dailyLimit: Number(values.AI_QUESTIONS_PER_DAY ?? DEFAULT_DAILY_LIMIT),
     minuteLimit: Number(values.AI_QUESTIONS_PER_MINUTE ?? DEFAULT_MINUTE_LIMIT),
@@ -54,7 +54,7 @@ async function ownedContext(db: Database, analysisId: string, user: { email: str
   return loadWorkspaceModelV1(analysisId, {
     readAccess: id => readableAnalysis(db, id, user),
     readPortfolioReceipts: portfolioReceiptReader(getRuntime().DB.pool),
-    readTier: (id, access) => resolveAnalysisTier(db, { analysisId:id, userEmail:access.row.ownerEmail ?? user.email, companyInn:access.row.companyInn, privileged:user.isAdmin || access.access === "agent", readOnly:true }),
+    readTier: (id, access) => resolveAnalysisTier(db, { analysisId:id, userEmail:(access.row.ownerEmail || user.email).trim().toLowerCase(), companyInn:access.row.companyInn, privileged:user.isAdmin || access.access === "agent", readOnly:true }),
     readProfile: async inn => {
       const row = await db.prepare("SELECT payload FROM checko_profiles WHERE inn = ? LIMIT 1").bind(inn).first<{payload:string}>();
       if (!row) return undefined;

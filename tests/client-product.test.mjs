@@ -131,11 +131,13 @@ test('the active client home uses Client dashboard UI and cashflow with Atlas da
    period:'',periods:[{id:'',label:'Весь период'}],date:'',sources:[],focus:'Собственник',
    onFocus:()=>{},onCompany:()=>{},onPeriod:()=>{},
   });
+  assert.match(html,/data-client-ui-version="2"/);
   assert.match(html,/data-prescore-dashboard="v2"/);
   assert.match(html,/Главные показатели/);
   assert.match(html,/Движение денег/);
   assert.doesNotMatch(html,/LEGACY_HOME_SHOULD_NOT_RENDER/);
   const client=fs.readFileSync('app/components/workspace/client.tsx','utf8');
+  assert.match(client,/presentation='v2'/);
   assert.match(client,/view!=='documents'&&view!=='home'&&sourcesWidget/);
   assert.doesNotMatch(client,/showApproved&&model&&\(\['home'/);
  } finally { await rt.close(); }
@@ -167,10 +169,11 @@ test('isolated V2 route renders its own corporate shell while preserving existin
    assert.ok(banking.includes(label),`V2 navigation includes ${label}`);
   }
   const overview=render(ClientShell,{
-   ...common,view:'home',
+   ...common,view:'home',dossier:{id:'dossier-1',inn:'7701234567'},
    children:React.createElement(LivePage,{children:React.createElement('p',null,'LEGACY_HOME_SHOULD_NOT_RENDER')}),
   });
   assert.match(overview,/data-prescore-dashboard="v2"/);
+  assert.match(overview,/Подать заявку без звонков/);
   assert.match(overview,/Ключевые риски и стоп-факторы/);
   assert.match(overview,/Сильные стороны и ближайшие шаги/);
   assert.doesNotMatch(overview,/LEGACY_HOME_SHOULD_NOT_RENDER|class="approved-client"|id="approved-side"/);

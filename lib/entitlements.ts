@@ -75,9 +75,17 @@ export async function resolveAnalysisTier(db: EntitlementDatabase, input: { anal
     if (owned) return "FULL" as const;
   }
   if (stagingFullAccessEnabled()) {
-    const owned = await db.prepare("SELECT id FROM analyses WHERE id = ? AND owner_email = ? LIMIT 1")
-      .bind(input.analysisId, input.userEmail.toLowerCase()).first<{ id: string }>();
+    const email = input.userEmail.trim().toLowerCase();
+    const owned = await db.prepare("SELECT id FROM analyses WHERE id = ? AND (lower(owner_email) = ? OR owner_email = '') LIMIT 1")
+      .bind(input.analysisId, email).first<{ id: string }>();
     if (owned) return "FULL" as const;
+    if (email && input.companyInn) {
+      try {
+        const dossierOwned = await db.prepare("SELECT id FROM company_dossiers WHERE company_inn = ? AND lower(owner_email) = ? LIMIT 1")
+          .bind(input.companyInn, email).first<{ id: string }>();
+        if (dossierOwned) return "FULL" as const;
+      } catch { /* Dossier table may not exist in isolated unit tests. */ }
+    }
   }
   if (!input.readOnly) await ensureFreeEntitlement(db, input.analysisId, input.userEmail, input.companyInn);
   const row = await db.prepare("SELECT tier FROM analysis_entitlements WHERE analysis_id = ? AND user_email = ? AND revoked_at = '' LIMIT 1")

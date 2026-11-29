@@ -4,6 +4,9 @@ import {cachedProfile} from "../../../lib/external/checko-profile";
 import { getRuntime } from "../../../lib/platform/runtime";
 import { resolveAnalysisTier, type EntitlementDatabase } from "../../../lib/entitlements";
 import { loadWorkspaceModelV1, parseSavedAnalysis, readWorkspaceOperations, type WorkspaceServiceDependencies } from "../../../lib/workspace/service.ts";
+import { ownedDossier } from "../../../lib/workspace/dossier.ts";
+import { dossierSources } from "../../../lib/workspace/dossier-sources.ts";
+import { buildDossierAnchorAnalysis, withDossierSources } from "../../../lib/workspace/dossier-bank.ts";
 import { readableAnalysis, requireApiUser } from "../api-auth";
 
 import {cashEvidence} from "../../../lib/workspace/cash-evidence.ts";
@@ -27,11 +30,15 @@ export async function GET(request: Request) {
   if (!user) return json({ error: "Требуется вход в защищённый кабинет" }, 401);
 
   const params = new URL(request.url).searchParams;
-  const analysisId = params.get("analysisId")?.trim();
-  if (!analysisId || analysisId.length > 180) return json({ error: "Укажите корректную версию анализа" }, 400);
+  let analysisId = params.get("analysisId")?.trim() ?? "";
+  const dossierId = params.get("dossierId")?.trim() ?? "";
+  if ((!analysisId && !dossierId) || analysisId.length > 180 || dossierId.length > 180) {
+    return json({ error: "Укажите корректную версию анализа" }, 400);
+  }
 
   try {
-    const db = getRuntime().DB as unknown as EntitlementDatabase & {
+    const runtime = getRuntime();
+    const db = runtime.DB as unknown as EntitlementDatabase & {
       prepare: (query: string) => {
         bind: (...values: unknown[]) => {
           first: <T = unknown>() => Promise<T | null>;
@@ -40,13 +47,49 @@ export async function GET(request: Request) {
         };
       };
     };
+
+    if (!analysisId && dossierId) {
+      const pool = runtime.DB.pool;
+      const company = await ownedDossier(pool, user.email, dossierId);
+      if (!company) return json({ version: "PRESCORE-WORKSPACE-MODEL-1.0.0", state: "NOT_FOUND", analysisId: "" }, 404);
+      const existing = await db.prepare("SELECT id FROM analyses WHERE owner_email = ? AND company_inn = ? AND archive_state = 'ACTIVE' ORDER BY created_at DESC, id DESC LIMIT 1")
+        .bind(user.email, company.inn).first<{ id: string }>();
+      if (existing?.id) {
+        analysisId = existing.id;
+      } else {
+        const allRows = await dossierSources(pool, user.email, company.id);
+        if (!allRows.length) return json({ version: "PRESCORE-WORKSPACE-MODEL-1.0.0", state: "NOT_FOUND", analysisId: "" }, 404);
+        const now = new Date().toISOString();
+        const today = now.slice(0, 10);
+        const companyName = allRows.flatMap(r => r.payload.publicProfile?.company?.name ? [r.payload.publicProfile.company.name] : []).at(-1) || `Компания ИНН ${company.inn}`;
+        const iso = (v?: string | null) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.slice(0, 10)) ? v.slice(0, 10) : null;
+        const dates = allRows.flatMap(r => [iso(r.payload.envelope.periodTo), iso(r.payload.snapshot?.period.to), iso(r.payload.snapshot?.period.asOf), iso(r.payload.account51?.to), iso(r.payload.bki?.reportDate)]).filter((d): d is string => Boolean(d)).sort();
+        const fromDates = allRows.flatMap(r => [iso(r.payload.envelope.periodFrom), iso(r.payload.snapshot?.period.from), iso(r.payload.account51?.from)]).filter((d): d is string => Boolean(d)).sort();
+        const toDate = dates.at(-1) ?? today;
+        const fromDate = fromDates[0] ?? toDate;
+        const anchor = buildDossierAnchorAnalysis({
+          companyInn: company.inn,
+          companyName,
+          fileName: `Досье · ${company.inn}`,
+          periodFrom: fromDate,
+          periodTo: toDate,
+          createdAt: now,
+        });
+        const next = withDossierSources(anchor, allRows);
+        await db.prepare(`INSERT INTO analyses (id, company_name, company_inn, file_name, period_from, period_to, score, grade, readiness, payload, owner_email, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .bind(next.id, next.companyName, next.companyInn, next.fileName, next.periodFrom, next.periodTo, next.score, next.grade, next.readiness, JSON.stringify(next), user.email, next.createdAt).run();
+        analysisId = next.id;
+      }
+    }
+
     let ownerRead=false;
     const dependencies: WorkspaceServiceDependencies = {
       readAccess: async (id) => {const access=await readableAnalysis(db, id, user, user.isAdmin && new URL(request.url).pathname === '/api/admin' && new URL(request.url).searchParams.get('archive') === 'archived');ownerRead=access?.access==='owner';return access;},
-      readPortfolioReceipts: portfolioReceiptReader(getRuntime().DB.pool),
+      readPortfolioReceipts: portfolioReceiptReader(runtime.DB.pool),
       readTier: (id, access) => resolveAnalysisTier(db, {
         analysisId: id,
-        userEmail: access.row.ownerEmail ?? user.email,
+        userEmail: (access.row.ownerEmail || user.email).trim().toLowerCase(),
         companyInn: access.row.companyInn,
         privileged: user.isAdmin || access.access === "agent",
         readOnly: true,

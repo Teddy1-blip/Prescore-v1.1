@@ -11,18 +11,22 @@ test('free FULL requires explicit RC mode, flag and exact staging origin', () =>
     assert.equal(stagingFullAccessEnabled(env), false);
   }
   assert.equal(stagingFullAccessEnabled({PRESCORE_RUNTIME_MODE:'release-candidate',PRESCORE_STAGING_FREE_FULL:'1',PRESCORE_BASE_URL:origin}),true);
+  assert.equal(stagingFullAccessEnabled({PRESCORE_RUNTIME_MODE:'release-candidate',PRESCORE_STAGING_FREE_FULL:'1',PRESCORE_BASE_URL:'https://prescore-staging-dorogovab.msk1.amvera.tech'}),true);
+  assert.equal(stagingFullAccessEnabled({PRESCORE_RUNTIME_MODE:'release-candidate',PRESCORE_STAGING_FREE_FULL:'1',PRESCORE_BASE_URL:'https://prescore.ru'}),false);
 });
 test('staging FULL is temporary, owner-scoped and does not write paid entitlements', async () => {
   const saved = {flag:process.env.PRESCORE_STAGING_FREE_FULL,base:process.env.PRESCORE_BASE_URL,mode:process.env.PRESCORE_RUNTIME_MODE};
   let writes=0;
   const db={prepare(sql){let args;return {bind(...v){args=v;return this;},async run(){writes++;},async first(){
     if(sql.startsWith('SELECT id FROM analyses')) return args[0]==='owned' && args[1]==='client@example.test' ? {id:'owned'}:null;
+    if(sql.startsWith('SELECT id FROM company_dossiers')) return args[0]==='7701234567' && args[1]==='client@example.test' ? {id:'dossier-1'}:null;
     return null;
   }}}};
   try {
     process.env.PRESCORE_RUNTIME_MODE='release-candidate';process.env.PRESCORE_STAGING_FREE_FULL='1';process.env.PRESCORE_BASE_URL=origin;
     const input={analysisId:'owned',userEmail:'client@example.test',companyInn:'123'};
     assert.equal(await resolveAnalysisTier(db,input),'FULL');assert.equal(writes,0);
+    assert.equal(await resolveAnalysisTier(db,{...input,analysisId:'anchor-only',companyInn:'7701234567'}),'FULL');assert.equal(writes,0);
     assert.equal(await resolveAnalysisTier(db,{...input,analysisId:'other'}),'FREE');
     process.env.PRESCORE_STAGING_FREE_FULL='0';
     assert.equal(await resolveAnalysisTier(db,input),'FREE');

@@ -10,6 +10,7 @@ import { ApplicationForm, type RequestInput } from './application-form';
 import { liveView } from './adapter';
 import { focusLabels, pages, type Page } from './types';
 import { date } from '../presentation';
+import { sourceLabel } from '../credit-depth';
 import { ClientV2Page, ClientV2Shell } from '../client-v2-shell';
 import './client.css';
 type Workspace = {
@@ -48,6 +49,9 @@ type ContentProps = Pick<Workspace, 'view' | 'renderPage' | 'choose' | 'availabl
   open?: (product?: string) => void;
 };
 const ScreenContext = createContext<ContentProps | null>(null);
+export function useApplyApplication(): ((product?: string) => void) | undefined {
+  return useContext(ScreenContext)?.open;
+}
 export function ClientShell(p: Workspace) {
   const [month, setMonth] = useState(''),
     [focus, setFocus] = useState(focusLabels[0]),
@@ -71,6 +75,12 @@ export function ClientShell(p: Workspace) {
     history.pushState(null, '', u);
   };
   const company = p.model?.basic.analysis.company.name || p.selected?.companyName || (p.dossier?.inn?'ИНН '+p.dossier.inn:'Кабинет компании');
+  const companyInn = p.model?.basic.analysis.company.inn || p.selected?.companyInn || p.dossier?.inn;
+  const attachedSources = [...new Set(
+    (p.model?.basic.sources.availability ?? [])
+      .filter((s) => ['READY', 'PARTIAL', 'STALE'].includes(s.status))
+      .map((s) => sourceLabel(s.source)),
+  )];
   const data = {...liveView(p.model, company, period),buyerBalances:p.buyerBalances};
   const synthetic=(inn:string,name:string)=>inn.startsWith('009111')||/синтетическ|учебн/i.test(name);
   const allDirectory=p.companies??[];
@@ -82,16 +92,17 @@ export function ClientShell(p: Workspace) {
   }
   if(!p.dossier&&!p.selected)options.unshift({id:'',label:'Выберите компанию'});
   const open =
-    p.selected && !p.locked && p.availableViews.includes('applications')
+    (p.selected || p.dossier) && !p.locked && p.availableViews.includes('applications')
       ? (product = '') => setApplication(product)
       : undefined;
+  const resolvedPresentation = p.presentation ?? 'v2';
   const screen: ContentProps = {
     view: p.view,
     renderPage: p.renderPage,
-    presentation: p.presentation ?? 'legacy',
+    presentation: resolvedPresentation,
     model: p.model,
     retry: p.retry,
-    dossierInn: p.model?.basic.analysis.company.inn || p.selected?.companyInn || p.dossier?.inn,
+    dossierInn: companyInn,
     availableViews: p.availableViews,
     choose: p.choose,
     data,
@@ -101,21 +112,30 @@ export function ClientShell(p: Workspace) {
     ownedDossier: Boolean(p.dossier && !p.locked),
     reportAction: p.view === 'home' && p.dossier && !p.locked && p.model?.full?.revisionAvailable
       ? <CompanyReportButton dossierId={p.dossier.id} model={p.model} label="Открыть отчёт PDF"/> : undefined,
-    apps: p.deals.filter((v) => v.analysisId === p.selected?.id),
+    apps: p.deals.filter((v) => v.analysisId === p.selected?.id || (p.dossier?.id && v.dossierId === p.dossier.id)),
   };
   async function save(v: RequestInput) {
-    if (!p.selected || !open) throw Error('Запись недоступна');
-    const id = p.selected.id;
+    if ((!p.selected && !p.dossier) || !open) throw Error('Запись недоступна');
+    const id = p.selected?.id ?? '';
     await p.add({
       analysisId: id,
-      companyName: p.selected.companyName,
+      dossierId: p.dossier?.id,
+      companyInn,
+      companyName: company,
       product: v.product,
       amount: v.amount,
-      status: 'Черновик',
-      owner: 'Не назначен',
+      termMonths: v.termMonths,
+      contactChannel: v.contactChannel,
+      contactValue: v.contactValue,
+      comment: v.comment,
+      attachedPackage: v.attachedPackage,
+      consentAt: v.consentAt,
+      noCallsBrokerFlow: true,
+      status: 'Отправлена',
+      owner: 'Поддержка Prescore',
       nextAction: v.next,
     });
-    if (new URLSearchParams(location.search).get('analysisId') === id) p.choose('applications');
+    p.choose('applications');
   }
   const periods = [
     {
@@ -139,11 +159,13 @@ export function ClientShell(p: Workspace) {
     <ApplicationForm
       product={application}
       company={company}
+      companyInn={companyInn}
+      attachedSources={attachedSources}
       close={() => setApplication(null)}
       save={save}
     />
   ) : null;
-  if (p.presentation === 'v2') {
+  if (resolvedPresentation === 'v2') {
     return (
       <ScreenContext.Provider value={screen}>
         <ClientV2Shell
@@ -211,6 +233,7 @@ export function LivePage({ children }: { children: ReactNode }) {
         retry={c.retry}
         readOnly={c.readOnly}
         reportAction={c.reportAction}
+        onApply={c.open}
       >
         {children}
       </ClientV2Page>

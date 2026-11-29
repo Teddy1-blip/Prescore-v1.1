@@ -72,7 +72,7 @@ export function ClientV2Shell(p: ShellProps) {
         />
       )}
       <aside className={'cv2-sidebar' + (menuOpen ? ' is-open' : '')} id="cv2-navigation">
-        <a className="cv2-brand" href="/dashboard-next" aria-label="Prescore — обзор">
+        <a className="cv2-brand" href="/dashboard" aria-label="Prescore — обзор">
           prescore<span>.</span>
         </a>
         <div className="cv2-sidebar-caption">ФИНАНСЫ БИЗНЕСА</div>
@@ -217,6 +217,7 @@ function ClientV2Home({
   retry,
   readOnly,
   reportAction,
+  onApply,
   children,
 }: {
   model: WorkspaceModelV1 | null;
@@ -227,6 +228,7 @@ function ClientV2Home({
   retry: () => void;
   readOnly: boolean;
   reportAction?: ReactNode;
+  onApply?: (product?: string) => void;
   children: ReactNode;
 }) {
   const report = model?.full?.report ?? null;
@@ -439,8 +441,13 @@ function ClientV2Home({
             </p>
           </div>
           <div className="cv2-home-actions">
+            {onApply && !readOnly && (
+              <button type="button" className="cv2-btn cv2-btn-primary" onClick={() => onApply('')}>
+                Подать заявку без звонков <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            )}
             {availableViews.includes('documents') && !readOnly && (
-              <button type="button" className="cv2-btn cv2-btn-primary" onClick={() => choose('documents')}>
+              <button type="button" className={onApply ? 'cv2-btn' : 'cv2-btn cv2-btn-primary'} onClick={() => choose('documents')}>
                 Перейти к загрузке документов <ArrowRight size={15} aria-hidden="true" />
               </button>
             )}
@@ -482,8 +489,13 @@ function ClientV2Home({
           )}
         </div>
         <div className="cv2-home-actions">
+          {onApply && !readOnly && (
+            <button type="button" className="cv2-btn cv2-btn-primary" onClick={() => onApply('')}>
+              Подать заявку без звонков <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          )}
           {availableViews.includes('analysis') && (
-            <button type="button" className="cv2-btn cv2-btn-primary" onClick={() => choose('analysis', 'summary')}>
+            <button type="button" className={onApply && !readOnly ? 'cv2-btn' : 'cv2-btn cv2-btn-primary'} onClick={() => choose('analysis', 'summary')}>
               Открыть кредитный профиль <ArrowRight size={15} aria-hidden="true" />
             </button>
           )}
@@ -714,6 +726,7 @@ export function ClientV2Page({
   retry = () => {},
   readOnly = false,
   reportAction,
+  onApply,
   children,
 }: {
   view: string;
@@ -725,6 +738,7 @@ export function ClientV2Page({
   retry?: () => void;
   readOnly?: boolean;
   reportAction?: ReactNode;
+  onApply?: (product?: string) => void;
   children: ReactNode;
 }) {
   const page = Object.hasOwn(pages, view) ? pages[view as Page] : null;
@@ -739,6 +753,7 @@ export function ClientV2Page({
         retry={retry}
         readOnly={readOnly}
         reportAction={reportAction}
+        onApply={onApply}
       >
         {children}
       </ClientV2Home>

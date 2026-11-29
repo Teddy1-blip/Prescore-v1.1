@@ -9,9 +9,14 @@ const stagingOrigins = new Set([
 function isStagingRuntime(env: Record<string, string | undefined> = process.env): boolean {
   if (env.PRESCORE_RUNTIME_MODE !== 'release-candidate') return false;
   try {
-    const url = new URL(env.PRESCORE_BASE_URL ?? '');
-    return stagingOrigins.has(url.origin)
-      && url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash;
+    const url = new URL((env.PRESCORE_BASE_URL ?? '').trim());
+    if (url.protocol !== 'https:' || url.pathname !== '/' || url.username || url.password || url.search || url.hash) {
+      return false;
+    }
+    const host = url.hostname.toLowerCase();
+    if (host === 'prescore.ru' || host.endsWith('.prescore.ru')) return false;
+    if (stagingOrigins.has(url.origin)) return true;
+    return host.includes('staging') && (host.endsWith('.amvera.io') || host.endsWith('.amvera.tech'));
   } catch {
     return false;
   }
