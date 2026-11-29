@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import type { WorkspaceModelV1 } from "../../../lib/workspace/model";
+import { clientWorkspacePath } from "../../../lib/workspace/client-navigation";
 
 export type AnalyticalSourceKind = "BKI" | "QUARTERLY" | "BFO";
 
@@ -262,7 +263,8 @@ async function readWorkspaceModel(analysisId: string): Promise<WorkspaceModelV1 
 
 function nextHref(analysisId: string, next: SourceDeltaNext) {
   const hash = next.anchor ? `#${next.anchor}` : "";
-  return `/dashboard?analysisId=${encodeURIComponent(analysisId)}&view=${encodeURIComponent(next.view)}${hash}`;
+  const path = clientWorkspacePath(typeof window === "undefined" ? undefined : window.location.pathname);
+  return `${path}?analysisId=${encodeURIComponent(analysisId)}&view=${encodeURIComponent(next.view)}${hash}`;
 }
 
 function SourceDeltaCard({ delta, analysisId }: { delta: SourceDeltaView; analysisId: string }) {

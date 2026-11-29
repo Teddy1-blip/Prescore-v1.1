@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { LayoutDashboard, FileSearch, Gauge, WalletCards, Building2, Landmark, Sparkles, BriefcaseBusiness, Files, Menu, X, ShieldCheck, UserRound, Plus, CircleHelp } from "lucide-react";
 import type { WorkspaceModelV1, WorkspaceFactV1 } from "../../../lib/workspace/model";
 import { workspaceDiagnosticMessage } from "../../../lib/workspace/diagnostic-view";
+import { clientWorkspacePath } from "../../../lib/workspace/client-navigation";
 export const money = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? "Недостаточно данных" : new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(value) + " ₽";
 export const date = (value: string | null | undefined) => value ? value.slice(0,10).split("-").reverse().join(".") : "Период не указан";
 export const reportUrl = (id: string) => `/dashboard/report-v2?analysisId=${encodeURIComponent(id)}`;
@@ -33,7 +34,7 @@ export function WorkspaceDiagnosticBlock({model,diagnosticMessage}:{model?:Works
 }
 export function Upgrade({id,model,diagnosticMessage}:{id:string;model?:WorkspaceModelV1;diagnosticMessage?:string}){return <section className="ws-upgrade"><span className="ws-eyebrow">СЛЕДУЮЩИЙ УРОВЕНЬ АНАЛИЗА</span><h2>От банковских фактов<br/>к кредитной интерпретации</h2><p>Отчётность и кредитная история дополняют картину. Полный анализ объясняет ограничения, доступное обслуживание долга и подходящие продукты.</p><a className="ws-primary" href={`/checkout?analysisId=${encodeURIComponent(id)}`}>Открыть полный анализ ↗</a><WorkspaceDiagnosticBlock model={model} diagnosticMessage={diagnosticMessage}/></section>;}
 export function FullAccessNotice({model,retry,diagnosticMessage}:{model:WorkspaceModelV1;retry?:()=>void;diagnosticMessage?:string}) {
- if(model.fullAvailability==='UNAVAILABLE'||model.entitlement==='FULL')return <section className="ws-unavailable" role="status"><h2>Полный расчёт сейчас недоступен</h2><p>{model.entitlement==='FULL'?'Доступ к полному анализу уже открыт. Повторная оплата не требуется.':'Не удалось проверить доступность полного расчёта.'} Доступные банковские факты сохранены.</p><WorkspaceDiagnosticBlock model={model} diagnosticMessage={diagnosticMessage}/><button onClick={()=>retry?retry():window.location.reload()}>Повторить загрузку расчёта</button><a href={'/dashboard?analysisId='+encodeURIComponent(model.analysisId)+'&view=company'}>Проверить источники компании ↗</a></section>;
+ if(model.fullAvailability==='UNAVAILABLE'||model.entitlement==='FULL')return <section className="ws-unavailable" role="status"><h2>Полный расчёт сейчас недоступен</h2><p>{model.entitlement==='FULL'?'Доступ к полному анализу уже открыт. Повторная оплата не требуется.':'Не удалось проверить доступность полного расчёта.'} Доступные банковские факты сохранены.</p><WorkspaceDiagnosticBlock model={model} diagnosticMessage={diagnosticMessage}/><button onClick={()=>retry?retry():window.location.reload()}>Повторить загрузку расчёта</button><a href={clientWorkspacePath(typeof window==='undefined'?undefined:window.location.pathname)+'?analysisId='+encodeURIComponent(model.analysisId)+'&view=company'}>Проверить источники компании ↗</a></section>;
  return <Upgrade id={model.analysisId} model={model} diagnosticMessage={diagnosticMessage}/>;
 }
 export function Flow({model}:{model:WorkspaceModelV1}) {

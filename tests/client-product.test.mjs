@@ -140,3 +140,37 @@ test('the active client home uses Client dashboard UI and cashflow with Atlas da
   assert.doesNotMatch(client,/showApproved&&model&&\(\['home'/);
  } finally { await rt.close(); }
 });
+
+test('isolated V2 route renders its own corporate shell while preserving existing page content',async()=>{
+ const rt=await createWorkspaceRuntime();
+ try {
+  const {ClientShell,LivePage}=rt.load('app/components/workspace/approved/live-shell.tsx');
+  const {model}=conclusionFixture();
+  const common={
+   presentation:'v2',workspacePath:'/dashboard-next',view:'banking',
+   choose:()=>{},availableViews:['home','banking','bfo','analysis','obligations','calendar','documents','financing','applications','analyst','actions','counterparties','billing'],
+   selected:undefined,analyses:[],companies:[],model,retry:()=>{},locked:false,renderPage:true,
+   deals:[],select:()=>{},add:async()=>{},context:React.createElement('span',null,'Company context'),
+   children:React.createElement(LivePage,{children:React.createElement('p',null,'EXISTING_FINANCIAL_COMPONENT')}),
+   period:'',periods:[{id:'',label:'Full period'}],date:'',sources:[],focus:'Собственник',
+   onFocus:()=>{},onCompany:()=>{},onPeriod:()=>{},
+  };
+  const banking=render(ClientShell,common);
+  assert.match(banking,/data-client-ui-version="2"/);
+  assert.match(banking,/data-client-page="banking"/);
+  assert.match(banking,/Движение денег/);
+  assert.match(banking,/EXISTING_FINANCIAL_COMPONENT/);
+  assert.doesNotMatch(banking,/class="approved-client"|id="approved-side"/);
+  for(const label of ['Кредитный портфель','Платёжный календарь','Контрагенты','Подписка']){
+   assert.ok(banking.includes(label),`V2 navigation includes ${label}`);
+  }
+  const overview=render(ClientShell,{
+   ...common,view:'home',
+   children:React.createElement(LivePage,{children:React.createElement('p',null,'LEGACY_HOME_SHOULD_NOT_RENDER')}),
+  });
+  assert.match(overview,/data-prescore-dashboard="v2"/);
+  assert.doesNotMatch(overview,/LEGACY_HOME_SHOULD_NOT_RENDER|class="approved-client"/);
+  const route=fs.readFileSync('app/dashboard-next/page.tsx','utf8');
+  assert.match(route,/ClientWorkspaceView presentation="v2"/);
+ } finally { await rt.close(); }
+});

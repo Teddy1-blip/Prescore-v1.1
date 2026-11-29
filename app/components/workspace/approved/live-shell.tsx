@@ -10,8 +10,11 @@ import { ApplicationForm, type RequestInput } from './application-form';
 import { liveView } from './adapter';
 import { focusLabels, pages, type Page } from './types';
 import { date } from '../presentation';
+import { ClientV2Page, ClientV2Shell } from '../client-v2-shell';
 import './client.css';
 type Workspace = {
+  presentation?: 'legacy' | 'v2';
+  workspacePath?: string;
   view: string;
   choose: (v: string, section?: string) => void;
   availableViews: string[];
@@ -32,6 +35,7 @@ type Workspace = {
   children: ReactNode;
 };
 type ContentProps = Pick<Workspace, 'view' | 'renderPage' | 'choose' | 'availableViews'> & {
+  presentation: 'legacy' | 'v2';
   model: Workspace['model'];
   retry: Workspace['retry'];
   data: ReturnType<typeof liveView>;
@@ -80,6 +84,23 @@ export function ClientShell(p: Workspace) {
     p.selected && !p.locked && p.availableViews.includes('applications')
       ? (product = '') => setApplication(product)
       : undefined;
+  const screen: ContentProps = {
+    view: p.view,
+    renderPage: p.renderPage,
+    presentation: p.presentation ?? 'legacy',
+    model: p.model,
+    retry: p.retry,
+    availableViews: p.availableViews,
+    choose: p.choose,
+    data,
+    focus,
+    open,
+    readOnly: p.locked,
+    ownedDossier: Boolean(p.dossier && !p.locked),
+    reportAction: p.view === 'home' && p.dossier && !p.locked && p.model?.full?.revisionAvailable
+      ? <CompanyReportButton dossierId={p.dossier.id} model={p.model} label="Открыть отчёт PDF"/> : undefined,
+    apps: p.deals.filter((v) => v.analysisId === p.selected?.id),
+  };
   async function save(v: RequestInput) {
     if (!p.selected || !open) throw Error('Запись недоступна');
     const id = p.selected.id;
@@ -94,6 +115,57 @@ export function ClientShell(p: Workspace) {
     });
     if (new URLSearchParams(location.search).get('analysisId') === id) p.choose('applications');
   }
+  const periods = [
+    {
+      id: '',
+      label: p.model
+        ? date(p.model.basic.analysis.period.from) + ' — ' + date(p.model.basic.analysis.period.to)
+        : p.dossier ? 'По источникам компании' : 'Период выписки',
+    },
+    ...months.map((r) => ({ id: r.month, label: r.month })),
+  ];
+  const onCompany = (id: string) => {
+    const item = directory.find((d) => 'dossier:' + d.id === id);
+    if (item) {
+      if (item.id !== p.dossier?.id) {
+        const path = p.workspacePath ?? '/dashboard';
+        location.assign(path + '?' + new URLSearchParams({ dossierId: item.id, view: p.view }));
+      }
+    } else if (id) p.select(id);
+  };
+  const applicationForm = application !== null && open ? (
+    <ApplicationForm
+      product={application}
+      company={company}
+      close={() => setApplication(null)}
+      save={save}
+    />
+  ) : null;
+  if (p.presentation === 'v2') {
+    return (
+      <ScreenContext.Provider value={screen}>
+        <ClientV2Shell
+          view={p.view}
+          choose={p.choose}
+          availableViews={p.availableViews}
+          company={company}
+          companyId={p.dossier ? 'dossier:' + p.dossier.id : p.selected?.id ?? ''}
+          companies={options}
+          onCompany={onCompany}
+          onAddCompany={p.onAddCompany}
+          period={period}
+          periods={periods}
+          onPeriod={chooseMonth}
+          context={p.context}
+          readOnly={p.locked}
+          onUpload={p.availableViews.includes('documents') ? () => p.choose('documents') : undefined}
+        >
+          {p.children}
+          {applicationForm}
+        </ClientV2Shell>
+      </ScreenContext.Provider>
+    );
+  }
   return (
     <ApprovedShell
       context={p.context}
@@ -104,19 +176,8 @@ export function ClientShell(p: Workspace) {
       dossierId={p.dossier?.id}
       companies={options}
       onAddCompany={p.onAddCompany}
-      onCompany={id=>{const item=directory.find(d=>'dossier:'+d.id===id);
-        if(item){if(item.id!==p.dossier?.id)location.assign('/dashboard?'+new URLSearchParams({dossierId:item.id,view:p.view}));}
-        else if(id)p.select(id);
-      }}
-      periods={[
-        {
-          id: '',
-          label: p.model
-            ? date(p.model.basic.analysis.period.from) + ' — ' + date(p.model.basic.analysis.period.to)
-            : p.dossier?'По источникам компании':'Период выписки',
-        },
-        ...months.map((r) => ({ id: r.month, label: r.month })),
-      ]}
+      onCompany={onCompany}
+      periods={periods}
       period={period}
       onPeriod={chooseMonth}
       focus={focus}
@@ -128,40 +189,20 @@ export function ClientShell(p: Workspace) {
       readOnly={p.locked}
       onApplication={open}
     >
-      <ScreenContext.Provider
-        value={{
-          view: p.view,
-          renderPage: p.renderPage,
-          model: p.model,
-          retry: p.retry,
-          availableViews: p.availableViews,
-          choose: p.choose,
-          data,
-          focus,
-          open,
-          readOnly: p.locked,
-          ownedDossier: Boolean(p.dossier && !p.locked),
-          reportAction: p.view === 'home' && p.dossier && !p.locked && p.model?.full?.revisionAvailable
-            ? <CompanyReportButton dossierId={p.dossier.id} model={p.model} label="Открыть отчёт PDF"/> : undefined,
-          apps: p.deals.filter((v) => v.analysisId === p.selected?.id),
-        }}
-      >
-        {p.children}
-      </ScreenContext.Provider>
-      {application !== null && open && (
-        <ApplicationForm
-          product={application}
-          company={company}
-          close={() => setApplication(null)}
-          save={save}
-        />
-      )}
+      <ScreenContext.Provider value={screen}>{p.children}</ScreenContext.Provider>
+      {applicationForm}
     </ApprovedShell>
   );
 }
 export function LivePage({ children }: { children: ReactNode }) {
   const c = useContext(ScreenContext);
   if (!c?.renderPage || !Object.hasOwn(pages, c.view)) return <>{children}</>;
+  if (c.presentation === 'v2') {
+    const content = c.view === 'home' && c.model
+      ? <ClientOverview model={c.model} choose={c.choose} retry={c.retry} />
+      : children;
+    return <ClientV2Page view={c.view} model={c.model}>{content}</ClientV2Page>;
+  }
   if (c.view === 'home' && c.model)
     return <ClientOverview model={c.model} choose={c.choose} retry={c.retry} />;
   const page = c.view as Page;

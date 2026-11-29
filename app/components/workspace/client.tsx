@@ -46,6 +46,9 @@ export function clientSectionTitle(view:string){
  return Object.hasOwn(titles,view)?titles[view]:'Раздел кабинета';
 }
 export default function ClientWorkspace(){
+ return <ClientWorkspaceView/>;
+}
+export function ClientWorkspaceView({presentation='legacy'}:{presentation?:'legacy'|'v2'}={}){
  const [analyses,setAnalyses]=useState<StoredAnalysis[]>([]),[deals,setDeals]=useState<Deal[]|null>(null),[selectedId,setSelectedId]=useState(''),[view,setView]=useState('home'),[loading,setLoading]=useState(true),[error,setError]=useState(''),[notice,setNotice]=useState(''),[readOnly,setReadOnly]=useState(false),[revision,setRevision]=useState(0),[modules,setModules]=useState<Record<string,boolean>>({}),[modulesLoading,setModulesLoading]=useState(true);
  const [operationsError,setOperationsError]=useState(''),[operationsLoading,setOperationsLoading]=useState(false),[uploadReceipt,setUploadReceipt]=useState<{id:string;receipt:UploadReceipt}|null>(null);
  const [dossierId,setDossierId]=useState(''),[dossierInn,setDossierInn]=useState(''),[agentWorkspace,setAgentWorkspace]=useState(false);
@@ -153,7 +156,7 @@ export default function ClientWorkspace(){
  const currentMatrix=sourcesVisible&&financialDossier?.matrix&&
    (!dossierId||financialDossier.company.id===dossierId)&&(!selected||financialDossier.company.inn===selected.companyInn)&&
    (dossierId||selected)?financialDossier.matrix:null;
- return <DossierMatrixContext.Provider value={currentMatrix}><ClientShell buyerBalances={ownerTestWorkspace&&buyerData?.id===dossierId?buyerData.balances:null} onAddCompany={openCompanyEntry} key={dossierId||selectedId} companies={companies} dossier={dossierId?{id:dossierId,inn:dossierInn}:undefined} selected={selected} analyses={unavailable||error?[]:analyses} model={model} retry={refresh} locked={locked||loading||modulesLoading} select={chooseAnalysis} add={addDeal} deals={deals??[]}
+ return <DossierMatrixContext.Provider value={currentMatrix}><ClientShell presentation={presentation} workspacePath={presentation==='v2'?'/dashboard-next':'/dashboard'} buyerBalances={ownerTestWorkspace&&buyerData?.id===dossierId?buyerData.balances:null} onAddCompany={openCompanyEntry} key={dossierId||selectedId} companies={companies} dossier={dossierId?{id:dossierId,inn:dossierInn}:undefined} selected={selected} analyses={unavailable||error?[]:analyses} model={model} retry={refresh} locked={locked||loading||modulesLoading} select={chooseAnalysis} add={addDeal} deals={deals??[]}
  renderPage={showApproved} view={view} choose={choose} availableViews={availableViews} context={<div className="pc-company"><b>{companyName}</b><span>{selected?'ИНН '+(model?.basic.analysis.company.inn??selected.companyInn):'Кредитный профиль компании'}{model?' · '+date(model.basic.analysis.period.from)+' — '+date(model.basic.analysis.period.to):''}{locked?' · Режим просмотра':''}</span></div>}>
 
  {(error.startsWith('Сессия завершена')||state.error.startsWith('Сессия завершена')||operationsError.startsWith('Сессия завершена'))&&<p role="alert">Сессия завершена. <a href={'/login?returnTo='+encodeURIComponent(window.location.pathname+window.location.search+window.location.hash)}>Войти снова</a></p>}

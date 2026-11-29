@@ -6,9 +6,10 @@ import {Evidence,PortfolioDepth,label,sourceLabel,sourceState} from './credit-de
 import {FullAccessNotice,date,money} from './presentation';
 import {CreditAnalysisScreen,RecommendationsScreen,ProductFitScreen} from './client-credit-sections';
 import {FinancialAnalysisScreen,ReconciliationScreen,numeric} from './client-source-sections';
+import {clientWorkspacePath} from '../../../lib/workspace/client-navigation';
 
 type Props={model:WorkspaceModelV1;retry?:()=>void};
-const link=(m:WorkspaceModelV1,v:string)=>'/dashboard?analysisId='+encodeURIComponent(m.analysisId)+'&view='+v;
+const link=(m:WorkspaceModelV1,v:string)=>clientWorkspacePath(typeof window==='undefined'?undefined:window.location.pathname)+'?analysisId='+encodeURIComponent(m.analysisId)+'&view='+v;
 const unique=<T extends {id:string}>(items:T[])=>[...new Map(items.map(i=>[i.id,i])).values()];
 function value(v:AnalysisV3Value,currency=true){return v.knowledge==='NOT_APPLICABLE'?'Не применимо':v.knowledge==='UNKNOWN'||v.value===null?'Не подтверждено':currency&&typeof v.value==='number'?money(v.value):String(v.value);}
 function Reason({factor:f,model}:Props&{factor:PresentationFactorV1}){const r=model.full!.report;const actions=unique([...r.recommendations.primary,...r.recommendations.backlog,...r.actionPlan.horizons.flatMap(h=>h.items)]).filter(a=>[...f.actionIds,...(r.visual.factorActions[f.id]??[])].includes(a.id));return <article className="conclusion-reason"><h3>{f.title}</h3><p>{f.text}</p>{f.impact&&<p><b>Влияние:</b> {f.impact}</p>}{actions.length>0&&<p><b>Что сделать:</b> {actions.map(a=>a.title).join('; ')}</p>}<Evidence model={model} claimIds={[f.claimId]}/></article>;}

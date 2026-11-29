@@ -6,6 +6,10 @@
 export type CompanyChoice={id:string;inn:string};
 type BankVersion={id:string;companyInn:string;historyPurpose?:string;createdAt?:string;periodTo?:string};
 
+export function clientWorkspacePath(pathname?:string){
+ return pathname?.replace(/\/$/,'')==='/dashboard-next'?'/dashboard-next':'/dashboard';
+}
+
 export function latestCompanyVersion(versions:BankVersion[],inn:string){
  return versions.filter(v=>v.companyInn===inn&&v.historyPurpose!=='QA')
    .sort((a,b)=>(b.createdAt??b.periodTo??"").localeCompare(a.createdAt??a.periodTo??""))[0];
