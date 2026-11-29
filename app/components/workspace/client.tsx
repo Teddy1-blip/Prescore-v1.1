@@ -96,22 +96,28 @@ export function ClientWorkspaceView({presentation='v2',asClient,adminMode=false}
   }
   if(c.signal.aborted)return;
   let remembered='';if(!normalizedAsClient)try{remembered=sessionStorage.getItem('prescore.selectedDossier')??'';}catch{}
-  const selectionQuery=normalizedAsClient?(()=>{const p=new URLSearchParams(q);p.delete('client');return p;})():q;
-  const {dossier,version}=resolveClientSelection(selectionQuery,directory,rows,remembered);
-  const id=initialView==='upload'?'':version;
+  if(normalizedAsClient)q.delete('client');
+  const {dossier,version}=resolveClientSelection(q,directory,rows,remembered);
+  const resolvedInitialView=presentation==='v2'?(initialView==='actions'?'analysis':initialView==='financing'?'applications':initialView):initialView;
+  const id=resolvedInitialView==='upload'?'':version;
   setAgentWorkspace(!!client);setCompanies(directory);setAnalyses(rows);
   setDeals(initialEndpoint==='/api/workspace?projection=summary'?null:data.deals??[]);setReadOnly(!!data.readOnly);
-  setDossierId(dossier?.id??'');setDossierInn(dossier?.inn??'');selection.current=id;setSelectedId(id);setView(initialView);
-  if(dossier){
-   if(!normalizedAsClient)try{sessionStorage.setItem('prescore.selectedDossier',dossier.id);}catch{}
-   const url=new URL(window.location.href);url.searchParams.set('dossierId',dossier.id);
+  setDossierId(dossier?.id??'');setDossierInn(dossier?.inn??'');selection.current=id;setSelectedId(id);setView(resolvedInitialView);
+  if(dossier||resolvedInitialView!==initialView){
+   if(dossier&&!normalizedAsClient)try{sessionStorage.setItem('prescore.selectedDossier',dossier.id);}catch{}
+   const url=new URL(window.location.href);
+   if(dossier)url.searchParams.set('dossierId',dossier.id);
+   if(resolvedInitialView!==initialView){url.searchParams.set('view',resolvedInitialView);if(initialView==='actions')url.searchParams.set('section','plan');}
    if(id)url.searchParams.set('analysisId',id);else url.searchParams.delete('analysisId');
    window.history.replaceState(null,'',url);
   }
  }
  void initialize().catch(e=>{if(!c.signal.aborted)setError(e.message);}).finally(()=>{if(!c.signal.aborted)setLoading(false);});
- fetch('/api/modules',{signal:c.signal}).then(r=>r.json()).then(d=>setModules(d.modules??{})).catch(()=>{}).finally(()=>{if(!c.signal.aborted)setModulesLoading(false);});return()=>c.abort();},[normalizedAsClient]);
- function choose(v:string,section?:string){if(v!=='home')setCompanyEntry(0);setView(v);const url=new URL(window.location.href);
+ fetch('/api/modules',{signal:c.signal}).then(r=>r.json()).then(d=>setModules(d.modules??{})).catch(()=>{}).finally(()=>{if(!c.signal.aborted)setModulesLoading(false);});return()=>c.abort();},[normalizedAsClient,presentation]);
+ function choose(rawView:string,rawSection?:string){
+  const v=presentation==='v2'?(rawView==='actions'?'analysis':rawView==='financing'?'applications':rawView):rawView;
+  const section=presentation==='v2'&&rawView==='actions'?(rawSection??'plan'):rawSection;
+  if(v!=='home')setCompanyEntry(0);setView(v);const url=new URL(window.location.href);
   if(v==='analysis'&&section)url.searchParams.set('section',section);
   else if(v!==view)url.searchParams.delete('section');
   if(v!==view)url.hash='';

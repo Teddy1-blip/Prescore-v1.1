@@ -127,7 +127,7 @@ function AnalystConversation({ analysisId }: { analysisId: string }) {
       <div>
         <span>ОБЪЯСНЕНИЕ ГОТОВОГО РЕЗУЛЬТАТА</span>
         <h1>Кредитный эксперт Prescore</h1>
-        <p>Задайте вопрос по финансовому и кредитному профилю компании. Эксперт опирается на подтверждённые метрики Atlas, выписки, БФО и риски, не изменяя расчёт.</p>
+        <p>Задайте вопрос по финансовому и кредитному профилю компании. Эксперт опирается на подтверждённые показатели, выписки, БФО и факторы риска.</p>
       </div>
     </div>
     <section className="ps-ai-shell ps-card">
@@ -135,10 +135,10 @@ function AnalystConversation({ analysisId }: { analysisId: string }) {
         <MessageSquareText />
         <span>
           <b>Персональный разбор</b>
-          <small>Эксперт получает только подготовленный контекст Prescore. Сырые выписки, реквизиты и внутренняя методика не передаются AI‑провайдеру.</small>
+          <small>Эксперт опирается на подготовленный финансовый профиль и источники досье компании.</small>
         </span>
         <i className={available ? (mode === "rules" ? "fallback" : "ready") : "offline"}>
-          {loading ? "Загрузка" : available ? (mode === "rules" ? "Резервный режим (правила)" : "DeepSeek · онлайн") : "Недоступен"}
+          {loading ? "Загрузка" : available ? (mode === "rules" ? "Базовый разбор" : "Готов к работе") : "Недоступен"}
         </i>
       </header>
       <div className={"ps-ai-messages" + ((loading || !messages.length) && !sending ? " is-idle" : "")}>
@@ -155,7 +155,7 @@ function AnalystConversation({ analysisId }: { analysisId: string }) {
             <div className="ps-ai-msg-head">
               <small>{message.role === "user" ? "Вы" : "Кредитный эксперт Prescore"}</small>
               {message.role === "assistant" && message.mode === "rules" && (
-                <span className="ps-ai-fallback-tag">Резервный разбор по правилам (AI-провайдер недоступен)</span>
+                <span className="ps-ai-fallback-tag">Краткий разбор по показателям профиля</span>
               )}
             </div>
             <div className="ps-ai-msg-body" style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>

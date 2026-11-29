@@ -7,6 +7,7 @@ import type {
   AdminClientSummary,
 } from '../api/admin/clients/route';
 import { ClientWorkspaceView } from '../components/workspace/client';
+import { ThemeCustomizer } from '../components/workspace/theme-customizer';
 import './admin-clients.css';
 
 const BROKER_STATUSES = [
@@ -125,6 +126,7 @@ export function AdminClientsHome() {
           <span className="cadm-role-tag">ADMIN · КАБИНЕТЫ КЛИЕНТОВ</span>
         </div>
         <div className="cadm-topbar-right">
+          <ThemeCustomizer variant="dark-bar" />
           <a className="cadm-link" href="/prescore-control">
             Системная консоль
           </a>

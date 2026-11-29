@@ -1,7 +1,7 @@
 .cadm-app {
   min-height: 100vh;
-  background: #F4F4F4;
-  color: #161616;
+  background: var(--bg-app, #F4F4F4);
+  color: var(--text-primary, #161616);
   font: 14px/1.5 "IBM Plex Sans", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-variant-numeric: tabular-nums;
 }
@@ -17,9 +17,9 @@
   gap: 12px;
   min-height: 56px;
   padding: 10px 24px;
-  background: #161616;
-  color: #F4F4F4;
-  border-bottom: 1px solid #393939;
+  background: var(--bg-sidebar, #161616);
+  color: var(--text-sidebar-active, #F4F4F4);
+  border-bottom: 1px solid var(--border-sidebar, #2E2E2E);
 }
 
 .cadm-topbar-left {
@@ -30,7 +30,7 @@
 }
 
 .cadm-brand {
-  color: #F4F4F4;
+  color: var(--text-sidebar-active, #F4F4F4);
   font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.4px;
@@ -38,33 +38,33 @@
 }
 
 .cadm-brand span {
-  color: #0F62FE;
+  color: var(--accent, #0F62FE);
 }
 
 .cadm-role-tag {
   padding: 2px 8px;
-  background: #262626;
-  border: 1px solid #525252;
-  border-radius: 2px;
+  background: var(--bg-sidebar-card, #262626);
+  border: 1px solid var(--border-sidebar, #525252);
+  border-radius: var(--radius-btn, 2px);
   font-size: 11px;
   font-weight: 600;
-  color: #C6C6C6;
+  color: var(--text-sidebar, #C6C6C6);
 }
 
 .cadm-topbar-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .cadm-topbar a.cadm-link {
-  color: #C6C6C6;
+  color: var(--text-sidebar, #C6C6C6);
   text-decoration: none;
   font-size: 13px;
 }
 
 .cadm-topbar a.cadm-link:hover {
-  color: #FFFFFF;
+  color: var(--text-sidebar-active, #FFFFFF);
   text-decoration: underline;
 }
 
@@ -82,10 +82,10 @@
   gap: 16px;
   padding: 20px 24px;
   margin-bottom: 16px;
-  background: #FFFFFF;
-  border: 1px solid #E0E0E0;
-  border-left: 4px solid #0F62FE;
-  border-radius: 2px;
+  background: var(--bg-surface, #FFFFFF);
+  border: 1px solid var(--border-subtle, #E0E0E0);
+  border-left: 4px solid var(--accent, #0F62FE);
+  border-radius: var(--radius-card, 2px);
 }
 
 .cadm-header h1 {
@@ -93,16 +93,17 @@
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.3px;
+  color: var(--text-primary, #161616);
 }
 
 .cadm-header p {
   margin: 4px 0 0;
-  color: #525252;
+  color: var(--text-secondary, #525252);
   font-size: 13px;
 }
 
 .cadm-eyebrow {
-  color: #0F62FE;
+  color: var(--accent, #0F62FE);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.9px;
@@ -114,50 +115,55 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1px;
   margin-bottom: 16px;
-  background: #E0E0E0;
-  border: 1px solid #E0E0E0;
+  background: var(--border-subtle, #E0E0E0);
+  border: 1px solid var(--border-subtle, #E0E0E0);
+  border-radius: var(--radius-card, 2px);
+  overflow: hidden;
 }
 
 .cadm-kpis > article {
-  background: #FFFFFF;
+  background: var(--bg-surface, #FFFFFF);
   padding: 16px 20px;
   display: grid;
   gap: 4px;
 }
 
 .cadm-kpis span {
-  color: #525252;
+  color: var(--text-secondary, #525252);
   font-size: 12px;
 }
 
 .cadm-kpis strong {
   font-size: 24px;
   font-weight: 600;
+  color: var(--text-primary, #161616);
 }
 
 .cadm-tabs {
   display: flex;
   gap: 0;
   margin-bottom: 16px;
-  background: #FFFFFF;
-  border: 1px solid #E0E0E0;
+  background: var(--bg-surface, #FFFFFF);
+  border: 1px solid var(--border-subtle, #E0E0E0);
+  border-radius: var(--radius-card, 2px);
+  overflow: hidden;
 }
 
 .cadm-tabs button {
   padding: 12px 18px;
   border: 0;
-  border-right: 1px solid #E0E0E0;
+  border-right: 1px solid var(--border-subtle, #E0E0E0);
   border-bottom: 3px solid transparent;
   background: transparent;
-  color: #525252;
+  color: var(--text-secondary, #525252);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
 }
 
 .cadm-tabs button[aria-current="page"] {
-  color: #161616;
-  border-bottom-color: #0F62FE;
+  color: var(--text-primary, #161616);
+  border-bottom-color: var(--accent, #0F62FE);
   font-weight: 600;
 }
 
@@ -168,18 +174,21 @@
   gap: 10px;
   padding: 14px 16px;
   margin-bottom: 16px;
-  background: #FFFFFF;
-  border: 1px solid #E0E0E0;
+  background: var(--bg-surface, #FFFFFF);
+  border: 1px solid var(--border-subtle, #E0E0E0);
+  border-radius: var(--radius-card, 2px);
 }
 
 .cadm-toolbar input,
-.cadm-toolbar select {
+.cadm-toolbar select,
+.cadm-table select,
+.cadm-table input {
   min-height: 36px;
   padding: 6px 10px;
-  border: 1px solid #C6C6C6;
-  border-radius: 2px;
-  background: #FFFFFF;
-  color: #161616;
+  border: 1px solid var(--border-strong, #C6C6C6);
+  border-radius: var(--radius-input, 2px);
+  background: var(--bg-input, #FFFFFF);
+  color: var(--text-primary, #161616);
   font: inherit;
   font-size: 13px;
 }
@@ -196,10 +205,10 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid #C6C6C6;
-  border-radius: 2px;
-  background: #FFFFFF;
-  color: #161616;
+  border: 1px solid var(--border-strong, #C6C6C6);
+  border-radius: var(--radius-btn, 2px);
+  background: var(--bg-surface, #FFFFFF);
+  color: var(--text-primary, #161616);
   font-size: 12px;
   font-weight: 500;
   text-decoration: none;
@@ -208,24 +217,25 @@
 }
 
 .cadm-btn:hover {
-  background: #E8E8E8;
+  background: var(--bg-subtle, #F8F8F8);
 }
 
 .cadm-btn-primary {
-  background: #0F62FE;
-  border-color: #0F62FE;
-  color: #FFFFFF;
+  background: var(--accent, #0F62FE);
+  border-color: var(--accent, #0F62FE);
+  color: var(--accent-fg, #FFFFFF);
 }
 
 .cadm-btn-primary:hover {
-  background: #0353E9;
-  border-color: #0353E9;
+  background: var(--accent-hover, #0353E9);
+  border-color: var(--accent-hover, #0353E9);
 }
 
 .cadm-table-wrap {
   overflow-x: auto;
-  background: #FFFFFF;
-  border: 1px solid #E0E0E0;
+  background: var(--bg-surface, #FFFFFF);
+  border: 1px solid var(--border-subtle, #E0E0E0);
+  border-radius: var(--radius-card, 2px);
 }
 
 .cadm-table {
@@ -237,21 +247,23 @@
 .cadm-table thead th {
   text-align: left;
   padding: 10px 12px;
-  background: #E8E8E8;
-  border-bottom: 1px solid #C6C6C6;
+  background: var(--bg-table-head, #EBEBEB);
+  color: var(--text-primary, #161616);
+  border-bottom: 1px solid var(--border-strong, #C6C6C6);
   font-size: 12px;
   font-weight: 600;
 }
 
 .cadm-table tbody td {
   padding: 10px 12px;
-  border-bottom: 1px solid #E0E0E0;
+  border-bottom: 1px solid var(--border-subtle, #E0E0E0);
   vertical-align: top;
+  color: var(--text-primary, #161616);
 }
 
 .cadm-table small {
   display: block;
-  color: #6F6F6F;
+  color: var(--text-muted, #6F6F6F);
   font-size: 11px;
 }
 
@@ -259,26 +271,26 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
-  border-radius: 2px;
+  border-radius: var(--radius-btn, 2px);
   font-size: 11px;
   font-weight: 600;
-  background: #E0E0E0;
-  color: #161616;
+  background: var(--status-neutral-bg, #E0E0E0);
+  color: var(--text-primary, #161616);
 }
 
 .cadm-tag-accent {
-  background: #EDF5FF;
-  color: #0043CE;
+  background: var(--accent-soft, rgba(15, 98, 254, 0.1));
+  color: var(--accent, #0F62FE);
 }
 
 .cadm-tag-positive {
-  background: #DEFBE6;
-  color: #198038;
+  background: var(--status-positive-bg, #DEFBE6);
+  color: var(--status-positive, #198038);
 }
 
 .cadm-tag-warning {
-  background: #FCF4D6;
-  color: #8E6A00;
+  background: var(--status-warning-bg, #FCF4D6);
+  color: var(--status-warning, #8E6A00);
 }
 
 /* ── Admin Impersonation Bar above Client V2 Workspace ── */
@@ -293,14 +305,14 @@
   gap: 10px 16px;
   min-height: 44px;
   padding: 8px 20px;
-  background: #161616;
-  color: #F4F4F4;
-  border-bottom: 2px solid #0F62FE;
+  background: var(--bg-sidebar, #161616);
+  color: var(--text-sidebar-active, #F4F4F4);
+  border-bottom: 2px solid var(--accent, #0F62FE);
   font: 13px/1.4 "IBM Plex Sans", Inter, ui-sans-serif, system-ui, sans-serif;
 }
 
 .cadm-impersonation-bar strong {
-  color: #FFFFFF;
+  color: var(--text-sidebar-active, #FFFFFF);
   font-weight: 600;
 }
 
@@ -314,10 +326,10 @@
 .cadm-impersonation-bar select {
   min-height: 30px;
   padding: 4px 8px;
-  border: 1px solid #525252;
-  border-radius: 2px;
-  background: #262626;
-  color: #F4F4F4;
+  border: 1px solid var(--border-sidebar, #525252);
+  border-radius: var(--radius-input, 2px);
+  background: var(--bg-sidebar-card, #262626);
+  color: var(--text-sidebar-active, #F4F4F4);
   font: inherit;
   font-size: 12px;
 }
@@ -327,16 +339,16 @@
   align-items: center;
   min-height: 30px;
   padding: 4px 10px;
-  border: 1px solid #525252;
-  border-radius: 2px;
-  background: #262626;
-  color: #F4F4F4;
+  border: 1px solid var(--border-sidebar, #525252);
+  border-radius: var(--radius-btn, 2px);
+  background: var(--bg-sidebar-card, #262626);
+  color: var(--text-sidebar-active, #F4F4F4);
   text-decoration: none;
   font-size: 12px;
 }
 
 .cadm-impersonation-bar a:hover {
-  background: #393939;
+  background: var(--bg-sidebar-hover, #393939);
 }
 
 @media (max-width: 760px) {

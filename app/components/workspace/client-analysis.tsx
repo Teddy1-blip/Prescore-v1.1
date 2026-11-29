@@ -158,7 +158,7 @@ export function FullCreditAnalysis({model,retry,dossierId,statementMatrix,compac
  const topConstraint=economic??r.readiness.constraints[0]??r.limitations[0]??r.dataQuality[0];
  function select(next:AnalysisSection){setTab(next);const url=new URL(window.location.href);url.searchParams.set('section',next);window.history.replaceState(null,'',url);}
  return <>
-  <div className="pc-page-title"><div>{!compactHeader&&<h1>Кредитный профиль</h1>}<p>Заключение Prescore на {date(r.meta.asOfDate)}</p>{snapshot && <details><summary>Версия расчёта</summary><code style={{overflowWrap:"anywhere"}}>{snapshot.snapshotId}</code></details>}</div>{dossierId?<CompanyReportButton dossierId={dossierId} model={model} label="Печать / PDF"/>:<a className="pc-secondary" href={'/dashboard/report-v2?analysisId='+encodeURIComponent(model.analysisId)+(snapshot&&model.full?.revisionAvailable?'&snapshotId='+encodeURIComponent(snapshot.snapshotId):'')+'&print=1'} target="_blank" rel="noreferrer">Печать / PDF</a>}</div>
+  <div className="pc-page-title"><div>{!compactHeader&&<h1>Кредитный профиль</h1>}<p>Заключение Prescore на {date(r.meta.asOfDate)}</p></div>{dossierId?<CompanyReportButton dossierId={dossierId} model={model} label="Печать / PDF"/>:<a className="pc-secondary" href={'/dashboard/report-v2?analysisId='+encodeURIComponent(model.analysisId)+(snapshot&&model.full?.revisionAvailable?'&snapshotId='+encodeURIComponent(snapshot.snapshotId):'')+'&print=1'} target="_blank" rel="noreferrer">Печать / PDF</a>}</div>
   <nav className="pc-tabs" aria-label="Разделы анализа">{analysisTabs.map(([id,title])=><button key={id} aria-current={tab===id?'page':undefined} onClick={()=>select(id)}>{title}</button>)}</nav>
 
   {tab==='summary'&&<>

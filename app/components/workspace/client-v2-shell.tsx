@@ -9,6 +9,7 @@ import { date, FullAccessNotice, money } from './presentation';
 import { sourceLabel, sourceState } from './credit-depth';
 import { Why } from './client-insights';
 import { publicText } from '../../../lib/credit-engine/client-report/copy';
+import { ThemeCustomizer } from './theme-customizer';
 import './client-v2.css';
 
 type Choice = { id: string; label: string };
@@ -38,22 +39,15 @@ const primaryNavigation: readonly Page[] = [
   'analysis',
   'analyst',
   'documents',
-  'billing',
+  'applications',
 ];
 
-const toolsNavigation: readonly Page[] = [
-  'obligations',
-  'calendar',
-  'financing',
-  'applications',
-  'actions',
-  'counterparties',
-];
+const footerNavigation: readonly Page[] = ['billing'];
 
 export function ClientV2Shell(p: ShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const primaryAvailable = primaryNavigation.filter((view) => p.availableViews.includes(view));
-  const toolsAvailable = toolsNavigation.filter((view) => p.availableViews.includes(view));
+  const footerAvailable = footerNavigation.filter((view) => p.availableViews.includes(view));
 
   function navigate(view: string) {
     setMenuOpen(false);
@@ -109,11 +103,10 @@ export function ClientV2Shell(p: ShellProps) {
             </button>
           ))}
         </nav>
-        {toolsAvailable.length > 0 && (
-          <div className="cv2-nav-tools">
-            <div className="cv2-nav-label">ИНСТРУМЕНТЫ</div>
-            <nav className="cv2-nav" aria-label="Инструменты кабинета">
-              {toolsAvailable.map((view) => (
+        {footerAvailable.length > 0 && (
+          <div className="cv2-nav-bottom">
+            <nav className="cv2-nav" aria-label="Тариф и кабинет">
+              {footerAvailable.map((view) => (
                 <button
                   type="button"
                   key={view}
@@ -126,7 +119,7 @@ export function ClientV2Shell(p: ShellProps) {
             </nav>
           </div>
         )}
-        <div className="cv2-sidebar-footer">
+        <div className="cv2-sidebar-footer" style={footerAvailable.length === 0 ? { marginTop: 'auto' } : undefined}>
           <span className="cv2-status-dot" />
           <span>{p.readOnly ? 'Режим просмотра' : 'Защищённое рабочее пространство'}</span>
           <a href="/logout">Выйти <ArrowUpRight size={14} aria-hidden="true" /></a>
@@ -174,6 +167,7 @@ export function ClientV2Shell(p: ShellProps) {
             </label>
           </div>
           <div className="cv2-topbar-actions">
+            <ThemeCustomizer />
             {p.onAddCompany && (
               <button type="button" className="cv2-add-company" onClick={p.onAddCompany}>
                 <Plus size={16} aria-hidden="true" />
@@ -248,9 +242,9 @@ function ClientV2Home({
     : globalStop
       ? { tone: 'critical', text: 'Критичное ограничение' }
       : model.entitlement === 'BASIC'
-        ? { tone: 'warning', text: 'Базовый доступ · BASIC' }
+        ? { tone: 'warning', text: 'Базовый доступ' }
         : hasStatements
-          ? { tone: 'positive', text: report?.hero.confidence || 'Полный профиль · FULL' }
+          ? { tone: 'positive', text: report?.hero.confidence || 'Полный профиль' }
           : { tone: 'warning', text: 'Без банковской выписки' };
 
   const indexVal = model?.full?.canonical.prescoreIndex.value ?? null;
@@ -268,7 +262,7 @@ function ClientV2Home({
       key: 'index',
       label: 'Prescore Index',
       value: indexVal !== null ? `${indexVal} / 1000` : 'Не определён',
-      note: report?.index.status || data.scoreExplanation || (model?.entitlement === 'BASIC' ? 'Доступно в тарифе FULL' : 'Требуются подтверждённые источники'),
+      note: report?.index.status || data.scoreExplanation || (model?.entitlement === 'BASIC' ? 'Доступно в полном тарифе' : 'Требуются подтверждённые источники'),
       tone: indexVal !== null ? 'accent' : 'muted',
       action: availableViews.includes('analysis') && model ? () => choose('analysis', 'summary') : undefined,
     },
@@ -276,7 +270,7 @@ function ClientV2Home({
       key: 'readiness',
       label: 'Готовность к финансированию',
       value: readinessLevel ?? 'Не определена',
-      note: report?.readiness.text || (model?.entitlement === 'BASIC' ? 'Оценка готовности входит в FULL' : 'Недостаточно подтверждённых сведений'),
+      note: report?.readiness.text || (model?.entitlement === 'BASIC' ? 'Оценка готовности входит в полный тариф' : 'Недостаточно подтверждённых сведений'),
       tone: readinessLevel ? 'default' : 'muted',
       action: availableViews.includes('analysis') && model ? () => choose('analysis', 'summary') : undefined,
     },
@@ -407,8 +401,8 @@ function ClientV2Home({
       basicSteps.push({
         key: 'step-full',
         tag: `Шаг ${basicSteps.length + 1}`,
-        title: 'Открыть полный кредитный профиль (FULL)',
-        text: 'Полный расчёт Atlas формирует Prescore Index, долговую ёмкость, подбор продуктов и пошаговый план 7-30-60.',
+        title: 'Открыть полный кредитный профиль',
+        text: 'Полный расчёт формирует Prescore Index, долговую ёмкость, подбор продуктов и пошаговый план 7-30-60.',
         target: 'billing',
         actionLabel: 'Условия доступа',
       });
@@ -417,7 +411,7 @@ function ClientV2Home({
         key: 'step-refresh',
         tag: 'Следующий шаг',
         title: 'Проверить даты источников и обновить расчёт',
-        text: 'Ключевые категории загружены. Сверьте периоды документов и повторите обновление полного профиля Atlas.',
+        text: 'Ключевые категории загружены. Сверьте периоды документов и повторите обновление полного профиля.',
         target: 'documents',
         actionLabel: 'Проверить документы',
       });
@@ -605,15 +599,11 @@ function ClientV2Home({
               <span className="cv2-eyebrow">ДЕЙСТВИЯ 7 / 30 / 60</span>
               <h2>Сильные стороны и ближайшие шаги</h2>
             </div>
-            {availableViews.includes('actions') ? (
-              <button type="button" className="cv2-link-btn" onClick={() => choose('actions')}>
-                Весь план <ArrowRight size={13} aria-hidden="true" />
-              </button>
-            ) : availableViews.includes('analysis') ? (
+            {availableViews.includes('analysis') && (
               <button type="button" className="cv2-link-btn" onClick={() => choose('analysis', 'plan')}>
                 План 7-30-60 <ArrowRight size={13} aria-hidden="true" />
               </button>
-            ) : null}
+            )}
           </header>
           {!model.full ? (
             <div className="cv2-list">
@@ -702,9 +692,9 @@ function ClientV2Home({
                 Отчётность БФО
               </button>
             )}
-            {availableViews.includes('financing') && (
-              <button type="button" className="cv2-btn" onClick={() => choose('financing')}>
-                Подбор финансирования
+            {availableViews.includes('applications') && (
+              <button type="button" className="cv2-btn" onClick={() => choose('applications')}>
+                Заявки
               </button>
             )}
           </div>
@@ -794,7 +784,7 @@ export function ClientV2Page({
             return [
               { label: 'Источники в анализе', value: String(processed), note: 'Обработаны или обработаны частично' },
               { label: 'Требуют внимания', value: String(attention), note: 'Устаревшие или с ошибкой обработки' },
-              { label: 'Подтверждённые категории', value: String(new Set(sources.filter((source) => ['READY', 'PARTIAL', 'STALE'].includes(source.status)).map((source) => sourceLabel(source.source))).size), note: 'По карте источников Atlas' },
+              { label: 'Подтверждённые категории', value: String(new Set(sources.filter((source) => ['READY', 'PARTIAL', 'STALE'].includes(source.status)).map((source) => sourceLabel(source.source))).size), note: 'По карте источников' },
             ];
           })()
         : view === 'obligations' && model?.full

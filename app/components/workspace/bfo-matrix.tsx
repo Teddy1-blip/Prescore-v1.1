@@ -24,7 +24,7 @@ export function BfoMatrix({matrix,onPeriod}:{matrix:StatementMatrix;onPeriod?:(i
   }
   if(!columns.length)return null;
   return <section className="bfo-matrix" aria-label="Многолетняя бухгалтерская отчётность">
-    <header className="bfo-matrix-head"><div><h2>Бухгалтерская отчётность по периодам</h2><p>РСБУ · ИНН {matrix.inn}</p></div>
+    <header className="bfo-matrix-head"><div><h2>Бухгалтерская отчётность по периодам</h2><p>РСБУ</p></div>
       <div className="bfo-controls"><label>Периоды<select aria-label="Периоды" value={range} onChange={e=>{setRange(e.target.value as 'recent'|'all'|'history');setFocus(null);}}>
         <option value="recent">Последние годы</option><option value="all">Все годы</option><option value="history">История с кварталами</option>
       </select></label><label>Единица<select aria-label="Единица отображения" value={unit} onChange={e=>setUnit(Number(e.target.value))}>{Object.entries(displayUnits).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>

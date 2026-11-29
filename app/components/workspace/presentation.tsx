@@ -19,17 +19,9 @@ export function EmptyHome({start}:{start?:()=>void}) {
 }
 export function WorkspaceDiagnosticBlock({model,diagnosticMessage}:{model?:WorkspaceModelV1|null;diagnosticMessage?:string}) {
  const message = diagnosticMessage || workspaceDiagnosticMessage(model?.diagnostic);
- const show = Boolean((model && (model.fullAvailability === "UNAVAILABLE" || model.fullAvailability === "LOCKED" || model.diagnostic)) || message);
- if (!show) return null;
- const d = model?.diagnostic;
- return <aside className="ws-diagnostic" aria-label="Диагностика workspace-model">
-  <div className="ws-diagnostic-head">Диагностика workspace-model</div>
-  <dl className="ws-diagnostic-meta">
-   {model && <><div><dt>entitlement</dt><dd><code>{model.entitlement}</code></dd></div><div><dt>fullAvailability</dt><dd><code>{model.fullAvailability}</code></dd></div></>}
-   {d?.stage && <div><dt>stage</dt><dd><code>{d.stage}</code></dd></div>}
-   {d?.reason && <div><dt>reason</dt><dd><code>{d.reason}</code></dd></div>}
-  </dl>
-  {message && <p className="ws-diagnostic-message">{message}</p>}
+ if (!message) return null;
+ return <aside className="ws-diagnostic" aria-label="Пояснение по расчёту">
+  <p className="ws-diagnostic-message">{message}</p>
  </aside>;
 }
 export function Upgrade({id,model,diagnosticMessage}:{id:string;model?:WorkspaceModelV1;diagnosticMessage?:string}){return <section className="ws-upgrade"><span className="ws-eyebrow">СЛЕДУЮЩИЙ УРОВЕНЬ АНАЛИЗА</span><h2>От банковских фактов<br/>к кредитной интерпретации</h2><p>Отчётность и кредитная история дополняют картину. Полный анализ объясняет ограничения, доступное обслуживание долга и подходящие продукты.</p><a className="ws-primary" href={`/checkout?analysisId=${encodeURIComponent(id)}`}>Открыть полный анализ ↗</a><WorkspaceDiagnosticBlock model={model} diagnosticMessage={diagnosticMessage}/></section>;}
