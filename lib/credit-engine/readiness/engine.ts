@@ -13,7 +13,8 @@ export function resolveReadiness(x:ReadinessInputV1,cs:ReadinessConstraintV1[],p
  const reasons:string[]=[];
  if(status==='PARTIAL'){reasons.push(...(i.status==='PARTIAL'?['INDEX_PARTIAL']:[]),...(dataReview?['DATA_REVIEW_REQUIRED']:[]),...(contextReview?['MATERIAL_CONTEXT_REVIEW']:[]),...(coverageLimited?['INDEX_COVERAGE_LIMITED']:[]));if(levelRank[level]>levelRank[p.partialMaximumLevel])level=p.partialMaximumLevel;}
  if(['ASSESSED','PARTIAL'].includes(status)&&['LOW','UNKNOWN'].includes(i.confidence)){reasons.push(i.confidence==='LOW'?'LOW_INDEX_CONFIDENCE':'UNKNOWN_INDEX_CONFIDENCE');if(levelRank[level]>levelRank[p.lowConfidenceMaximumLevel])level=p.lowConfidenceMaximumLevel;}
- const confidence=weakest(i.confidence,...i.coverage.components.map(c=>c.confidence),...cs.filter(c=>c.relevantToAssessment).map(c=>c.evidenceConfidence),...(status==='PARTIAL'?[p.reviewMaximumConfidence]:[]));
+ const confidenceComponents=status==='INSUFFICIENT_DATA'?i.coverage.components:i.coverage.components.filter(c=>c.state!=='INSUFFICIENT');
+ const confidence=weakest(i.confidence,...confidenceComponents.map(c=>c.confidence),...cs.filter(c=>c.relevantToAssessment).map(c=>c.evidenceConfidence),...(status==='PARTIAL'?[p.reviewMaximumConfidence]:[]));
  return {status,baseLevel,level,confidence,comparable:status==='ASSESSED'&&i.comparable,uncertaintyCapApplied:level!==baseLevel,uncertaintyCapReasons:unique(reasons)};
 }
 export function finalizeReadiness(x:ReadinessInputV1,cs:ReadinessConstraintV1[],caseDefinition:FinancingCaseDefinitionV1,state:ReturnType<typeof resolveReadiness>,p:ReadinessPolicyV1=READINESS_POLICY):FinancingReadinessV1{

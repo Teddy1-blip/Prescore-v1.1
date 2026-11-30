@@ -132,8 +132,9 @@ export function analyzeCalendarCoverage(sources: Array<Pick<SourceEnvelope, "sou
   return window.map(m => {
     const rows = calendars.map(c => c.get(m.month));
     const commonDays = Array.from({length:m.calendarDays},(_,i)=>`${m.month}-${String(i+1).padStart(2,'0')}`).filter(day=>[...accounts.values()].every(sources=>sources.some(s=>s.periodFrom&&s.periodTo&&s.periodFrom<=day&&day<=s.periodTo))).length;
-    const status = rows.some(r => r?.status === 'OVERLAP') ? 'OVERLAP' : rows.every(r => r?.status === 'FULL') ? 'FULL' : rows.every(r => !r || r.status === 'MISSING') ? 'MISSING' : 'PARTIAL';
-    return {...m, status, daysCovered: commonDays, warnings: [...(accounts.size>1 && rows.some(r=>!r||r.status==='MISSING') && rows.some(r=>r&&r.status!=='MISSING') ? ['UNOBSERVED_ACCOUNT_PERIOD'] : []), ...(status === 'FULL' ? [] : status === 'OVERLAP' ? ['Перекрытие выгрузок одного счёта; требуется проверка.'] : ['Покрытие одного или нескольких представленных счетов неполное.'])]};
+    const status = rows.some(r => r?.status === 'OVERLAP') ? 'OVERLAP' : rows.some(r => r?.status === 'FULL') ? 'FULL' : rows.every(r => !r || r.status === 'MISSING') ? 'MISSING' : 'PARTIAL';
+    const daysCovered = status === 'FULL' ? m.calendarDays : commonDays;
+    return {...m, status, daysCovered, warnings: [...(accounts.size>1 && rows.some(r=>!r||r.status==='MISSING') && rows.some(r=>r&&r.status!=='MISSING') ? ['UNOBSERVED_ACCOUNT_PERIOD'] : []), ...(status === 'FULL' ? [] : status === 'OVERLAP' ? ['Перекрытие выгрузок одного счёта; требуется проверка.'] : ['Покрытие одного или нескольких представленных счетов неполное.'])]};
   });
 }
 

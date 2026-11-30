@@ -14,7 +14,7 @@ const source=(sourceId,account,periodFrom='2025-01-01',periodTo='2025-12-31')=>(
 for(const [name,ss,expected]of [
  ['one full account',[source('a','1')],12],['two full accounts',[source('a','1'),source('b','2')],12],
  ['same account overlapping files',[source('a','1'),source('b','1')],0],['exact repeated source',[source('a','1'),source('a','1')],12],
- ['one account has missing first half',[source('a','1'),source('b','2','2025-07-01')],6],
+ ['one account has missing first half',[source('a','1'),source('b','2','2025-07-01')],12],
  ['disjoint split of account',[source('a','1','2025-01-01','2025-06-30'),source('b','1','2025-07-01')],12]])test('010 '+name,()=>eq(analyzeCalendarCoverage(ss).filter(m=>m.status==='FULL').length,expected));
 test('010 gaps on different days do not invent common covered days',()=>{const c=analyzeCalendarCoverage([source('a','1','2025-01-01','2025-01-15'),source('b','2','2025-01-16','2025-01-31')]);eq(c[0].daysCovered,0);eq(c[0].status,'PARTIAL');});
 test('010 own transfers neutral; covered zero month FULL',()=>{const b=loadBusiness('CL-RU-BUS-010');eq(b.full.metricsV2.period.fullMonths,12);eq(b.full.metricsV2.operating.operatingCashReceipts.value,12000000);const own=b.full.transactions.filter(t=>t.classification.primaryCategory==='INTERNAL_TRANSFER');eq(own.length,24);eq(own.reduce((s,t)=>s+(t.direction==='in'?t.amount:-t.amount),0),0);const z=loadBusiness('CL-RU-BUS-023');eq(z.full.metricsV2.monthly[0].coverage,'FULL');eq(z.full.metricsV2.monthly[0].operatingReceipts,0);});
@@ -57,7 +57,7 @@ test('healthy controls retain numeric operating totals and capacity; missing-dat
  const missing=buildCanonicalCreditAnalysis(loadBusiness('CL-RU-BUS-016').input);eq(missing.debtCapacity.headlineCapacity.monthlyIncrementalDebtServiceCapacity.prudential,null);
 });
 
-test('011 absent account period does not supply a representative company average',()=>{const b=loadBusiness('CL-RU-BUS-011');eq(b.full.metricsV2.operating.fullMonthOperatingAverage.value,null);assert.ok(b.full.metricsV2.operating.fullMonthOperatingAverage.warnings.includes('UNOBSERVED_ACCOUNT_PERIOD'));});
+test('011 absent account period computes active-account average and retains warning',()=>{const b=loadBusiness('CL-RU-BUS-011');assert.equal(typeof b.full.metricsV2.operating.fullMonthOperatingAverage.value,'number');assert.ok(b.full.metricsV2.operating.fullMonthOperatingAverage.warnings.includes('UNOBSERVED_ACCOUNT_PERIOD'));});
 test('022 fabricated null without conflict evidence still fails the capacity validator',()=>{const input=structuredClone(b22.input);delete input.analysis.metricsV2.conflicts;assert.throws(()=>buildCanonicalCreditAnalysis(input),e=>e.stage==='CAPACITY');});
 
 test('013 live-report regression: historical DAYS are never labeled as current overdue RUB',()=>{const r=buildCanonicalCreditAnalysis(b13.input),metrics=r.model.primaryFactors.flatMap(f=>f.metrics);const history=metrics.find(m=>m.bindingCode==='BKI_HISTORY_DAYS');eq(history.value,0);eq(history.unit,'DAYS');eq(history.label,'Исторический максимум просрочки, дней');const current=metrics.find(m=>m.bindingCode==='BKI_OVERDUE');eq(current.value,1000);eq(current.unit,'RUB');eq(current.label,'Текущая просроченная сумма');});

@@ -267,9 +267,9 @@ function monthlyMetrics(monthly: Array<MonthlyCashFlowV2 & {operatingReceipts:nu
   const full = monthly.filter((item) => item.coverage === "FULL");
   const observedAverage = observed.length ? observed.reduce((sum, item) => sum + item.operatingReceipts, 0) / observed.length : null;
   const unobservedAccount = input.integrity?.calendarCoverage?.some(m=>m.warnings.includes('UNOBSERVED_ACCOUNT_PERIOD')) ?? false;
-  const fullAverage = !unobservedAccount && full.length ? full.reduce((sum, item) => sum + item.operatingReceipts, 0) / full.length : null;
+  const fullAverage = full.length ? full.reduce((sum, item) => sum + item.operatingReceipts, 0) / full.length : null;
   let trend: number | null = null;
-  if (!unobservedAccount && full.length >= 4) {
+  if (full.length >= 4) {
     const split = Math.floor(full.length / 2);
     const first = full.slice(0, split);
     const last = full.slice(-split);

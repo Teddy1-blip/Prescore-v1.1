@@ -26,7 +26,7 @@ export function RiskSections({model}:{model:WorkspaceModelV1}){
    </article>)}
   </div></Panel>;
   return scope==='INFORMATION'?<details key={scope}><summary>Контекст и информация</summary>{content}</details>:content;
- })}{claims.some(c=>c.claimCode==='RISK-DATA-SOURCE-MISSING')&&<Panel title="Дополнить профиль"><p>БФО уточняет капитал и прибыль, кредитная история раскрывает графики и остатки долга.</p><Why model={model} ids={claims.filter(c=>c.claimCode==='RISK-DATA-SOURCE-MISSING').map(c=>c.claimId)}/></Panel>}{!!model.basic.coverageGaps?.length&&<Panel title="Покрытие по счетам">{model.basic.coverageGaps.map((g,i)=><p key={i}>{g.bank}{g.account?' · счёт …'+g.account:''} · {g.month} · {{PARTIAL:'Часть месяца',MISSING:'Пропуск месяца',OVERLAP:'Пересечение периодов',FULL:'Полный месяц'}[g.status]}</p>)}</Panel>}{!!full.report.bankRuleCoverage?.length&&<details><summary>Основания ограничений банковских правил</summary>{full.report.bankRuleCoverage.map(e=><p key={e.code}><b>{e.code}</b> · {e.reasons.join(', ')}</p>)}</details>}{!claims.length&&<Panel title="Результат проверки"><p>В этом выпуске отдельные факторы риска не выделены. Основания доступны в заключении.</p></Panel>}</>;
+ })}{claims.some(c=>c.claimCode==='RISK-DATA-SOURCE-MISSING')&&<Panel title="Дополнить профиль"><p>БФО уточняет капитал и прибыль, кредитная история раскрывает графики и остатки долга.</p><Why model={model} ids={claims.filter(c=>c.claimCode==='RISK-DATA-SOURCE-MISSING').map(c=>c.claimId)}/></Panel>}{!!model.basic.coverageGaps?.length&&<details className="pc-disclosure"><summary>Покрытие по счетам ({model.basic.coverageGaps.length})</summary><Panel title="Покрытие по счетам">{model.basic.coverageGaps.map((g,i)=><p key={i}>{g.bank}{g.account?' · счёт …'+g.account:''} · {g.month} · {{PARTIAL:'Часть месяца',MISSING:'Пропуск месяца',OVERLAP:'Пересечение периодов',FULL:'Полный месяц'}[g.status]}</p>)}</Panel></details>}{!claims.length&&<Panel title="Результат проверки"><p>В этом выпуске отдельные факторы риска не выделены. Основания доступны в заключении.</p></Panel>}</>;
 }
 
 export function ExpertiseSection({model}:{model:WorkspaceModelV1}){
@@ -41,7 +41,7 @@ export function ExpertiseSection({model}:{model:WorkspaceModelV1}){
   if(!items.length)return null;
   return <Panel title={title} key={key}><div className="pc-expertise-grid">{items.map(i=><article className="pc-expertise-card" key={i.id}>
    <h3>{publicText(i.title)}</h3><p>{publicText(i.interpretation)}</p>{i.nextStep&&<p><b>Дальше.</b> {publicText(i.nextStep)}</p>}
-   <details><summary>Факт и влияние</summary><p>{publicText(i.fact)}</p><p>{publicText(i.impact)}</p>{i.limitation&&<p>{publicText(i.limitation)}</p>}
+   <details><summary>Факт и влияние</summary><p>{publicText(i.fact)}</p>{i.impact&&!i.impact.includes('Учитывается в каноническом отчёте')&&<p>{publicText(i.impact)}</p>}{i.limitation&&<p>{publicText(i.limitation)}</p>}
    {i.closure.length>0&&<ul>{i.closure.map((s,n)=><li key={n}>{publicText(s)}</li>)}</ul>}
    <small>{i.asOfDate} · {label(i.confidence)}</small>{i.claimIds.length>0&&<Why model={model} ids={i.claimIds}/>}</details>
   </article>)}</div></Panel>;
