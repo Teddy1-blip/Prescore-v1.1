@@ -39,7 +39,15 @@ const primaryNavigation: readonly Page[] = [
   'analysis',
   'analyst',
   'documents',
+];
+
+const toolsNavigation: readonly Page[] = [
+  'obligations',
+  'calendar',
+  'financing',
   'applications',
+  'actions',
+  'counterparties',
 ];
 
 const footerNavigation: readonly Page[] = ['billing'];
@@ -47,6 +55,7 @@ const footerNavigation: readonly Page[] = ['billing'];
 export function ClientV2Shell(p: ShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const primaryAvailable = primaryNavigation.filter((view) => p.availableViews.includes(view));
+  const toolsAvailable = toolsNavigation.filter((view) => p.availableViews.includes(view));
   const footerAvailable = footerNavigation.filter((view) => p.availableViews.includes(view));
 
   function navigate(view: string) {
@@ -103,6 +112,26 @@ export function ClientV2Shell(p: ShellProps) {
             </button>
           ))}
         </nav>
+        {toolsAvailable.length > 0 && (
+          <div
+            className="cv2-nav-tools"
+            style={{ marginTop: 14, paddingTop: 10, borderTop: '1px solid var(--border-sidebar, #2E2E2E)' }}
+          >
+            <div className="cv2-nav-label">ИНСТРУМЕНТЫ</div>
+            <nav className="cv2-nav" aria-label="Инструменты кабинета">
+              {toolsAvailable.map((view) => (
+                <button
+                  type="button"
+                  key={view}
+                  aria-current={p.view === view ? 'page' : undefined}
+                  onClick={() => navigate(view)}
+                >
+                  <span>{pages[view][0]}</span>
+                </button>
+              ))}
+            </nav>
+          </div>
+        )}
         {footerAvailable.length > 0 && (
           <div className="cv2-nav-bottom">
             <nav className="cv2-nav" aria-label="Тариф и кабинет">

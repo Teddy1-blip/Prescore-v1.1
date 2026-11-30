@@ -162,11 +162,11 @@ test('isolated V2 route renders its own corporate shell while preserving existin
   assert.match(banking,/data-client-page="banking"/);
   assert.match(banking,/Движение денег/);
   assert.match(banking,/Цвет и тон/);
-  assert.doesNotMatch(banking,/ИНСТРУМЕНТЫ/);
+  assert.match(banking,/ИНСТРУМЕНТЫ/);
   assert.match(banking,/выберите месяц на графике/);
   assert.match(banking,/EXISTING_FINANCIAL_COMPONENT/);
   assert.doesNotMatch(banking,/class="approved-client"|id="approved-side"|approved-canonical-section/);
-  for(const label of ['Обзор','Движение денег','БФО','Кредитный профиль','Кредитный эксперт','Документы','Заявки','Подписка']){
+  for(const label of ['Обзор','Движение денег','БФО','Кредитный профиль','Кредитный эксперт','Документы','Кредитный портфель','Платёжный календарь','Финансирование','Заявки','План действий','Контрагенты','Подписка']){
    assert.ok(banking.includes(label),`V2 navigation includes ${label}`);
   }
   const overview=render(ClientShell,{
