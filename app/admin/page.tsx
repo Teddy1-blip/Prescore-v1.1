@@ -1,14 +1,12 @@
-import { redirect } from "next/navigation";
-import { getChatGPTUser } from "../chatgpt-auth";
-import AdminDashboard from "./admin-dashboard";
-import "./admin.css";
-import "../prescore-ui-v1.css";
+import { redirect } from 'next/navigation';
+import { requireChatGPTUser } from '../chatgpt-auth';
+import { AdminClientsHome } from './admin-clients';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
+export const metadata = { robots: { index: false, follow: false } };
 
 export default async function AdminPage() {
-  const user = await getChatGPTUser();
-  if (!user) redirect("/login?returnTo=/admin");
-  if (user.email.toLowerCase() !== "dorogovab@gmail.com") redirect("/dashboard");
-  return <AdminDashboard />;
+  const user = await requireChatGPTUser('/admin');
+  if (!user.roles.includes('ADMIN')) redirect('/dashboard');
+  return <AdminClientsHome />;
 }

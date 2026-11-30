@@ -62,7 +62,7 @@ test("invalid explicit date rejected",()=>assert.throws(()=>evaluateRiskFacts({c
 test("future adverse fact not used",()=>assert.equal(single("RISK-FIN-EQUITY-NON-POSITIVE",{FIN_EQUITY:-1},{period:{from:null,to:null,asOf:"2027-01-01"}}).findings.length,0));
 test("identical facts deduplicated",()=>assert.equal(run([F("X",1),F("X",1)]).facts.length,1));
 test("conflicting fact ID rejected",()=>assert.throws(()=>run([F("X",1),{...F("X",1),value:2}]),/CONFLICT/));
-for(const r of RISK_RULE_REGISTRY) test(`${r.code} missing inputs audited`,()=>{const p=run([], [r]);assert.equal(p.evaluations.length,1);assert.equal(p.evaluations[0].status,"INSUFFICIENT_DATA");assert.equal(p.findings.length,0);});
+for(const r of RISK_RULE_REGISTRY) test(`${r.code} missing inputs audited`,()=>{const p=run(r.optionalSourceFact?[F(r.optionalSourceFact,null)]:[], [r]);assert.equal(p.evaluations.length,1);assert.equal(p.evaluations[0].status,"INSUFFICIENT_DATA");assert.equal(p.findings.length,0);});
 
 const boundaries = [
  ["RISK-FIN-EQUITY-NON-POSITIVE","FIN_EQUITY",[[-1,"CRITICAL"],[0,"HIGH"],[1,null]]],
@@ -106,7 +106,7 @@ test("repeated loss suppresses current presentation only",()=>{const p=run([F("F
 
 // Adapters and safety boundaries exercise actual canonical source outputs.
 test("bank adapter uses v2 debt ratio instead of legacy metric",()=>{const b=bank();b.debtService.debtServiceToOperatingReceipts.value=.5;const a=analysis({metricsV2:b,metrics:{...base.metrics,debtServiceShare:0}});assert.equal(bankFacts(input(a)).find(f=>f.semanticCode==="BANK_DEBT_SERVICE_RATIO").value,.5);});
-for(const status of ["partialMonths","missingMonths","overlapMonths"])test(`${status} prevents bank economic clear`,()=>{const b=bank();b.period[status]=1;const p=run(bankFacts(input(analysis({metricsV2:b}))));assert.equal(evaluation(p,"RISK-CF-DEBT-SERVICE-BURDEN").status,"INSUFFICIENT_DATA");});
+for(const status of ["partialMonths","missingMonths","overlapMonths"])test(`${status} with insufficient full months or overlap prevents bank economic clear`,()=>{const b=bank();if(status!=="overlapMonths")b.period.fullMonths=2;b.period[status]=1;const p=run(bankFacts(input(analysis({metricsV2:b}))));assert.equal(evaluation(p,"RISK-CF-DEBT-SERVICE-BURDEN").status,"INSUFFICIENT_DATA");});
 test("bank trend canonical PERCENT recognized",()=>{const b=bank();b.operating.operatingReceiptsTrend.value=-30;assert.equal(finding(run(bankFacts(input(analysis({metricsV2:b})))),"RISK-CF-OPERATING-RECEIPTS-DECLINE").severity,"HIGH");});
 test("incompatible trend unit not redefined",()=>{const b=bank();b.operating.operatingReceiptsTrend.unit="RATIO";assert.equal(evaluation(run(bankFacts(input(analysis({metricsV2:b})))),"RISK-CF-OPERATING-RECEIPTS-DECLINE").status,"NOT_APPLICABLE");});
 test("bank zero denominator UNKNOWN remains insufficient",()=>{const b=bank();b.debtService.debtServiceToOperatingReceipts.value=null;b.debtService.debtServiceToOperatingReceipts.status="UNKNOWN";assert.equal(evaluation(run(bankFacts(input(analysis({metricsV2:b})))),"RISK-CF-DEBT-SERVICE-BURDEN").status,"INSUFFICIENT_DATA");});
@@ -114,7 +114,7 @@ test("liquidity denominator from confirmed inclusive reconstruction period",()=>
 test("liquidity mismatch prevents credit interpretation",()=>{const b=bank();b.liquidity.lowLiquidityDays.warnings=["BALANCE_RECONCILIATION_MISMATCH"];assert.equal(bankFacts(input(analysis({metricsV2:b}))).find(f=>f.semanticCode==="BANK_LOW_LIQUIDITY_SHARE").status,"UNKNOWN");});
 test("negative reconstruction days only data review",()=>{const b=bank();b.liquidity.negativeReconstructedBalanceDays.value=4;const f=finding(run(bankFacts(input(analysis({metricsV2:b})))),"RISK-DATA-BALANCE-RECONSTRUCTION");assert.equal(f.scope,"DATA_REVIEW");});
 test("bank adapter never reads raw transactions",()=>{const a=analysis({metricsV2:bank()});Object.defineProperty(a,"transactions",{get(){throw Error("raw transaction read")}});assert.ok(bankFacts(input(a)).length);});
-test("old bank period not current",()=>{const b=bank();b.period.to="2024-12-31";assert.equal(bankFacts(input(analysis({metricsV2:b}))).find(f=>f.semanticCode==="BANK_DEBT_SERVICE_RATIO").status,"UNKNOWN");});
+test("old bank period preserves confirmed fact with MEDIUM confidence and stale warning",()=>{const b=bank();b.period.to="2024-12-31";const f=bankFacts(input(analysis({metricsV2:b}))).find(f=>f.semanticCode==="BANK_DEBT_SERVICE_RATIO");assert.equal(f.status,"KNOWN");assert.equal(f.confidence,"MEDIUM");assert.ok(f.warnings.includes("SOURCE_STALE_OR_UNAVAILABLE"));});
 test("financial adapter uses actual Block 5 ratio",()=>{const a=analysis({financialAnalysisV2:fin()});assert.equal(financialFacts(input(a)).find(f=>f.semanticCode==="FIN_CURRENT_RATIO").value,2);});
 test("financial adapter no legacy fallback",()=>{const p=profile({finances:{equity:-999}});assert.equal(financialFacts(input(analysis({financialAnalysisV2:undefined}),p)).find(f=>f.semanticCode==="FIN_EQUITY").status,"UNKNOWN");});
 test("annual comparable revenue trend used",()=>{const a=analysis({financialAnalysisV2:fin([snap(2024,{2110:12000}),snap(2025,{2110:9000})])});assert.equal(financialFacts(input(a)).find(f=>f.semanticCode==="FIN_ANNUAL_REVENUE_CHANGE").value,-25);});

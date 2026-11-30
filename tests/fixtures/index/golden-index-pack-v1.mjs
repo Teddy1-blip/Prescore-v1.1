@@ -31,7 +31,7 @@ export function entries(){const es=[];const add=(n,title,mutate,expected)=>{cons
  const prior=(n)=>{const x=contextEntries().find(e=>e.caseId===`CTX-RU-${String(n).padStart(3,'0')}`).input;return {riskAssessment:x.riskAssessment,contextAssessment:buildContextAssessment(x),asOfDate:x.asOfDate};};
  for(const[n,priorN,title]of [[31,18,'Personal owner BKI excluded'],[32,13,'Guarantorship is not funded debt'],[33,14,'Bank guarantee is not funded principal']]){add(n,title,null,{value:1000});es.at(-1).input=prior(priorN);}
  add(34,'Missing bank coverage reduces adequacy not points',x=>{x.riskAssessment.facts.find(f=>f.semanticCode==='BANK_COVERAGE_ADEQUATE').value=false;},{status:'PARTIAL',value:1000,coverage:[{component:'OPERATING_BEHAVIOR',state:'LIMITED'}]});
- add(35,'Insufficient financial core',x=>removeCore(x,['FIN_EQUITY','FIN_CURRENT_RATIO','FIN_ANNUAL_REVENUE','FIN_ANNUAL_NET_PROFIT']),{status:'INSUFFICIENT_DATA',value:null});
+ add(35,'Insufficient core fewer than two components',x=>removeCore(x,['FIN_EQUITY','FIN_CURRENT_RATIO','FIN_ANNUAL_REVENUE','FIN_ANNUAL_NET_PROFIT','BANK_OPERATING_TREND','BANK_TOP1','BANK_COVERAGE_ADEQUATE','BANK_DEBT_SERVICE_RATIO']),{status:'INSUFFICIENT_DATA',value:null});
  add(36,'Unknown global stop applicability cannot be complete',x=>x.riskAssessment.summary.globalStopStatus='INSUFFICIENT_DATA',{status:'PARTIAL',value:1000});
  add(37,'Reordered compound input',x=>{compound(x);x.riskAssessment.findings.reverse();x.riskAssessment.facts.reverse();x.contextAssessment.facts.reverse();x.contextAssessment.relations.reverse();},{value:665,relative:[{other:'IDX-RU-027',operator:'EQ',field:'value'}]});
  add(38,'Higher severity cannot improve Index',x=>finding(x,{severity:'CRITICAL'}),{value:549,relative:[{other:'IDX-RU-004',operator:'LT',field:'value'}]});
@@ -40,4 +40,4 @@ export function entries(){const es=[];const add=(n,title,mutate,expected)=>{cons
  const defect=prior(16);es.push({caseId:'IDX-RU-DEFECT-001',revision:1,title:'Current overdue with reported historical zero',input:defect,expected:{invariants:true,value:849,requiredContributions:['RISK-BKI-CURRENT-OVERDUE'],forbiddenContributions:['RISK-BKI-HISTORICAL-DELINQUENCY'],defect:true}});
  return es;
 }
-export function loadIndexPack(){return {version:INDEX_PACK_VERSION,entries:entries(),fingerprints:JSON.parse(readFileSync(new URL('./fingerprints-v1.json',import.meta.url),'utf8'))};}
+export function loadIndexPack(){return {version:INDEX_PACK_VERSION,entries:entries(),fingerprints:JSON.parse(readFileSync(new URL('./fingerprints-stage5.json',import.meta.url),'utf8'))};}
