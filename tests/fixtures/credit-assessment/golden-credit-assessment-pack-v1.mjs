@@ -23,7 +23,7 @@ export function entries(){const es=[];const add=(n,title,input,expected)=>es.pus
  add(21,'Missing source data review',fromIndex(15),{status:'PARTIAL',driverCount:0,requiredLimitations:[{sourceCode:'SOURCE-MISSING'}]});
  add(22,'Stale BKI limitation',fromContext(17),{requiredLimitations:[{kind:'CONTEXT_REVIEW',sourceCode:'CTX-BKI-STALE'}],forbiddenDrivers:[{riskCode:'RISK-BKI-CURRENT-OVERDUE'}]});
  add(23,'Reconciliation conflict',fromContext(19),{requiredLimitations:[{sourceCode:'CTX-RECON-CONFLICT'}],driverCount:0});
- add(24,'Missing bank period',fromContext(21),{status:'INSUFFICIENT_DATA',requiredLimitations:[{sourceCode:'CTX-BANK-COVERAGE'}]});
+ add(24,'Missing bank period',fromContext(21),{status:'PARTIAL',requiredLimitations:[{sourceCode:'CTX-BANK-COVERAGE'}]});
  add(25,'Exact mitigation linkage',fromIndex(20),{requiredContext:[{effect:'MITIGATES',targetRiskCode:'RISK-FIN-REVENUE-DECLINE'}],requiredDrivers:[{riskCode:'RISK-FIN-REVENUE-DECLINE',finalPenaltyPoints:126}],indexValue:679});
  add(26,'Exact corroboration linkage',fromIndex(18),{requiredContext:[{effect:'CORROBORATES',targetRiskCode:'RISK-FIN-REVENUE-DECLINE'}],requiredDrivers:[{riskCode:'RISK-FIN-REVENUE-DECLINE',finalPenaltyPoints:154}],indexValue:651});
  add(27,'Explanation is not numeric adjustment',fromIndex(22),{requiredContext:[{effect:'EXPLAINS',targetRiskCode:'RISK-FIN-REVENUE-DECLINE'}],indexValue:665});

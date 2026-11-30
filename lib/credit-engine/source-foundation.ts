@@ -121,11 +121,21 @@ export function analyzeCalendarCoverage(sources: Array<Pick<SourceEnvelope, "sou
     const declared=sources.filter(s=>s.periodBasis!=="OBSERVED_ONLY");
     return analyzeCalendarCoverage(declared).map(m=>m.status==="FULL" ? {...m,status:"PARTIAL",warnings:[...m.warnings,"ACCOUNT_PERIOD_UNCONFIRMED"]} : m);
   }
-  if (!sources.length || sources.some(s => !s.accountCoverage?.length)) return sourceCalendarCoverage(sources);
+  if (!sources.length || sources.every(s => !s.accountCoverage?.length)) return sourceCalendarCoverage(sources);
   const accounts = new Map<string, Array<Pick<SourceEnvelope, "sourceId" | "periodFrom" | "periodTo">>>();
-  for (const s of sources) for (const a of s.accountCoverage!) {
-    const rows = accounts.get(a.account) ?? [];
-    rows.push({sourceId:s.sourceId, periodFrom:a.periodFrom, periodTo:a.periodTo}); accounts.set(a.account, rows);
+  for (const s of sources) {
+    if (s.accountCoverage?.length) {
+      for (const a of s.accountCoverage) {
+        const rows = accounts.get(a.account) ?? [];
+        rows.push({sourceId:s.sourceId, periodFrom:a.periodFrom, periodTo:a.periodTo});
+        accounts.set(a.account, rows);
+      }
+    } else {
+      const key = `source:${s.sourceId}`;
+      const rows = accounts.get(key) ?? [];
+      rows.push({sourceId:s.sourceId, periodFrom:s.periodFrom, periodTo:s.periodTo});
+      accounts.set(key, rows);
+    }
   }
   const window = sourceCalendarCoverage(sources);
   const calendars = [...accounts.values()].map(rows => new Map(sourceCalendarCoverage(rows).map(m => [m.month,m])));

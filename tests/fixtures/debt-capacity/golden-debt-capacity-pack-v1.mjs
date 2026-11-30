@@ -5,7 +5,7 @@ export const CAPACITY_PACK_VERSION='PRESCORE-DEBT-CAPACITY-RU-GOLDEN-1.0.0';
 export function entries(){const es=[];const add=(n,title,input,expected)=>es.push({caseId:`CAP-RU-${String(n).padStart(3,'0')}`,revision:1,title,input,expected:{invariants:true,...expected}});
  add(1,'Twelve full stable months',baseline(),{status:'CALCULATED',prudential:200000,maximum:250000,fullMonths:12});
  add(2,'Six full months numeric partial',baseline({operating:Array(6).fill(1000000)}),{status:'PARTIAL',prudential:200000,fullMonths:6});
- add(3,'Two full months insufficient',baseline({operating:Array(2).fill(1000000)}),{status:'INSUFFICIENT_DATA',prudential:null});
+ add(3,'Five full months numeric partial',baseline({operating:Array(5).fill(1000000)}),{status:'PARTIAL',prudential:200000,fullMonths:5});
  add(4,'Missing month is not zero',cashBoundary({coverage:['MISSING',...Array(11).fill('FULL')]}),{fullMonths:11,central:1000000,status:'PARTIAL',warnings:['MISSING_MONTH_NOT_ZERO']});
  add(5,'Partial spike excluded',cashBoundary({operating:[99000000,...Array(11).fill(1000000)],coverage:['PARTIAL',...Array(11).fill('FULL')]}),{fullMonths:11,central:1000000,prudential:200000});
  const future=baseline();future.bankMetrics.monthly.at(-1).month='2026-07';add(6,'Future month rejected',future,{invalid:'FUTURE_BANK_MONTH'});

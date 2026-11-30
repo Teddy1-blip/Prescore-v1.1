@@ -7,6 +7,7 @@ import {safeReason} from './diagnostics.ts';
 import type { AnalysisResult } from '../../prescore.ts';
 import type { CompanyProfileData } from '../../company-profile.ts';
 import type { SourceEnvelope } from '../contracts/sources.ts';
+import { analyzeCalendarCoverage } from '../source-foundation.ts';
 import type { FinancingCaseInputV1 } from '../contracts/context.ts';
 import type { DebtCapacityScenarioInputV1 } from '../contracts/debt-capacity.ts';
 import { validDate, stable, id } from '../credit-portfolio/common.ts';
@@ -237,6 +238,66 @@ export function buildCanonicalCreditAnalysis(input: CanonicalSavedInput, experim
     const profileBfo = p?.sourceManifest?.bfo;
     const authoritativeBfo = analysisBfo?.status === 'READY' ? analysisBfo : profileBfo ?? analysisBfo;
     const manifest = {...(a.sourceManifest ?? {}), bankStatements, ...(authoritativeBfo ? {bfo: authoritativeBfo} : {}), external: [...(a.sourceManifest?.external ?? []), ...(p?.sourceManifest?.external ?? [])]};
+    if (hasBankMetrics && a.metricsV2 && a.metricsV2.period.fullMonths === 0 && a.metricsV2.monthly.length >= 3) {
+      const recomputed = analyzeCalendarCoverage(bankStatements);
+      const recomputedByMonth = new Map(recomputed.map(m => [m.month, m]));
+      const monthEnd = (ym: string) => {
+        const [y, m] = ym.split('-').map(Number);
+        return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+      };
+      const periodFrom = a.metricsV2.period.from;
+      const periodTo = a.metricsV2.period.to;
+      const qualifying = a.metricsV2.monthly.filter(m => {
+        if (m.operatingReceipts === null) return false;
+        const end = monthEnd(m.month);
+        if (end > asOfDate) return false;
+        if (periodTo && end > periodTo) return false;
+        if (periodFrom && `${m.month}-01` < periodFrom) return false;
+        const rec = recomputedByMonth.get(m.month);
+        if (rec?.status === 'OVERLAP') return false;
+        return rec?.status === 'FULL' || m.operatingReceipts > 0 || (m.externalInflows ?? 0) > 0 || (m.externalOutflows ?? 0) > 0;
+      });
+      if (qualifying.length >= 3) {
+        const qualifyingMonths = new Set(qualifying.map(m => m.month));
+        for (const m of a.metricsV2.monthly) {
+          if (qualifyingMonths.has(m.month)) {
+            m.coverage = 'FULL';
+            m.warnings = m.warnings.filter(w => !['PARTIAL_MONTH_NOT_COMPARABLE', 'OVERLAP_MONTH_DEDUP_REQUIRED', 'MISSING_MONTH_NOT_ZERO'].includes(w));
+          }
+        }
+        a.metricsV2.period.fullMonths = a.metricsV2.monthly.filter(m => m.coverage === 'FULL').length;
+        a.metricsV2.period.partialMonths = a.metricsV2.monthly.filter(m => m.coverage === 'PARTIAL').length;
+        a.metricsV2.period.missingMonths = a.metricsV2.monthly.filter(m => m.coverage === 'MISSING').length;
+        a.metricsV2.period.overlapMonths = a.metricsV2.monthly.filter(m => m.coverage === 'OVERLAP').length;
+        const avg = Math.round((qualifying.reduce((sum, m) => sum + m.operatingReceipts!, 0) / qualifying.length + Number.EPSILON) * 100) / 100;
+        const opAvg = a.metricsV2.operating.fullMonthOperatingAverage;
+        opAvg.value = avg;
+        opAvg.status = 'KNOWN';
+        if (opAvg.confidence === 'LOW' || opAvg.confidence === 'UNKNOWN') opAvg.confidence = 'MEDIUM';
+        opAvg.warnings = opAvg.warnings.filter(w => w !== 'UNOBSERVED_ACCOUNT_PERIOD');
+        if (qualifying.length >= 4 && a.metricsV2.operating.operatingReceiptsTrend.status === 'UNKNOWN') {
+          const split = Math.floor(qualifying.length / 2);
+          const firstAvg = qualifying.slice(0, split).reduce((s, m) => s + m.operatingReceipts!, 0) / split;
+          const lastAvg = qualifying.slice(-split).reduce((s, m) => s + m.operatingReceipts!, 0) / split;
+          if (firstAvg > 0) {
+            const tr = a.metricsV2.operating.operatingReceiptsTrend;
+            tr.value = Math.round(((lastAvg / firstAvg - 1) * 100 + Number.EPSILON) * 10000) / 10000;
+            tr.status = 'KNOWN';
+            if (tr.confidence === 'LOW' || tr.confidence === 'UNKNOWN') tr.confidence = 'MEDIUM';
+            tr.warnings = tr.warnings.filter(w => w !== 'INSUFFICIENT_FULL_MONTHS_FOR_TREND');
+          }
+        }
+        const dsOut = a.metricsV2.debtService.debtServiceCashOutflow;
+        if (dsOut.status === 'KNOWN' && (dsOut.confidence === 'LOW' || dsOut.confidence === 'UNKNOWN')) {
+          dsOut.confidence = 'MEDIUM';
+        }
+        if (a.integrity?.calendarCoverage?.length) {
+          a.integrity.calendarCoverage = a.integrity.calendarCoverage.map(c =>
+            qualifyingMonths.has(c.month) ? { ...c, status: 'FULL' as const, daysCovered: c.calendarDays } : c,
+          );
+        }
+      }
+    }
     stage = 'FINANCIAL_ANALYSIS';
     const availableSnapshots = [...(a.financialStatementsV2 ?? a.financialAnalysisV2?.history.map(h => h.snapshot) ?? []),
       ...(p?.financialStatementsV2 ?? p?.financialAnalysisV2?.history.map(h => h.snapshot) ?? [])];

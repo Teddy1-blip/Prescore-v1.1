@@ -333,7 +333,64 @@ function ClientV2Home({
       (c.status === 'GLOBAL_STOP' || c.status === 'CREDIT_RISK') &&
       !c.claimCode.includes('SOURCE-MISSING'),
   );
-  const limitationItems = report ? [...report.readiness.constraints, ...report.limitations].slice(0, 3) : [];
+  const overviewRiskCards: Array<{
+    key: string;
+    tone: 'critical' | 'warning' | 'neutral';
+    tag: string;
+    title: string;
+    text: string;
+    claimIds: string[];
+  }> = [];
+  const seenRiskCards = new Set<string>();
+  const pushRiskCard = (card: (typeof overviewRiskCards)[number]) => {
+    const normTitle = publicText(card.title).trim().toLocaleLowerCase('ru-RU').replace(/\s+/g, ' ');
+    const normText = publicText(card.text).trim().toLocaleLowerCase('ru-RU').replace(/\s+/g, ' ');
+    const sig = `${normTitle}|${normText}`;
+    if (!normTitle || seenRiskCards.has(sig)) return;
+    seenRiskCards.add(sig);
+    overviewRiskCards.push(card);
+  };
+  for (const claim of riskClaims) {
+    if (overviewRiskCards.length >= 4) break;
+    pushRiskCard({
+      key: claim.claimId,
+      tone: claim.status === 'GLOBAL_STOP' ? 'critical' : 'warning',
+      tag: claim.status === 'GLOBAL_STOP' ? 'Стоп-фактор' : 'Кредитный риск',
+      title: claim.titleRu,
+      text: claim.textRu,
+      claimIds: [claim.claimId],
+    });
+  }
+  const genericStubTitle = /^(ограничение качества данных|контекст требует проверки|ограничение покрытия)$/i;
+  if (overviewRiskCards.length < 3 && report?.expertise?.items?.length) {
+    const expertiseFactors = report.expertise.items.filter(
+      (i) => (i.category === 'ATTENTION' || i.category === 'CHECK') && !genericStubTitle.test(publicText(i.title).trim()),
+    );
+    for (const item of expertiseFactors) {
+      if (overviewRiskCards.length >= 3) break;
+      pushRiskCard({
+        key: 'exp:' + item.id,
+        tone: item.category === 'ATTENTION' ? 'warning' : 'neutral',
+        tag: item.category === 'ATTENTION' ? 'Фактор оценки' : 'Требует уточнения',
+        title: item.title,
+        text: item.interpretation || item.fact,
+        claimIds: item.claimIds,
+      });
+    }
+  }
+  if (overviewRiskCards.length === 0 && report) {
+    for (const item of [...report.readiness.constraints, ...report.limitations]) {
+      if (overviewRiskCards.length >= 3) break;
+      pushRiskCard({
+        key: 'lim:' + item.id,
+        tone: 'neutral',
+        tag: item.status.label,
+        title: item.title,
+        text: item.text,
+        claimIds: [item.claimId],
+      });
+    }
+  }
   const strengthItems = report?.expertise?.items.filter((i) => i.category === 'STRENGTH') ?? [];
   const planHorizons = report?.actionPlan.horizons ?? [];
   const primaryRecommendations = report?.recommendations.primary.slice(0, 3) ?? [];
@@ -586,38 +643,39 @@ function ClientV2Home({
                 </p>
               )}
             </div>
-          ) : riskClaims.length === 0 && limitationItems.length === 0 ? (
+          ) : overviewRiskCards.length === 0 ? (
             <p className="cv2-empty-note">
               По проверенным источникам критические стоп-факторы и существенные кредитные риски не выделены.
             </p>
           ) : (
             <div className="cv2-list">
-              {riskClaims.slice(0, 4).map((claim) => (
+              {overviewRiskCards.map((card) => (
                 <article
-                  key={claim.claimId}
-                  className={'cv2-list-item ' + (claim.status === 'GLOBAL_STOP' ? 'is-critical' : 'is-warning')}
+                  key={card.key}
+                  className={
+                    'cv2-list-item ' +
+                    (card.tone === 'critical' ? 'is-critical' : card.tone === 'warning' ? 'is-warning' : '')
+                  }
                 >
                   <div className="cv2-list-meta">
-                    <span className={'cv2-tag ' + (claim.status === 'GLOBAL_STOP' ? 'cv2-tag-critical' : 'cv2-tag-warning')}>
-                      {claim.status === 'GLOBAL_STOP' ? 'Стоп-фактор' : 'Кредитный риск'}
+                    <span
+                      className={
+                        'cv2-tag ' +
+                        (card.tone === 'critical'
+                          ? 'cv2-tag-critical'
+                          : card.tone === 'warning'
+                            ? 'cv2-tag-warning'
+                            : 'cv2-tag-neutral')
+                      }
+                    >
+                      {card.tag}
                     </span>
                   </div>
-                  <h3>{publicText(claim.titleRu)}</h3>
-                  <p>{publicText(claim.textRu)}</p>
-                  <Why model={model} ids={[claim.claimId]} />
+                  <h3>{publicText(card.title)}</h3>
+                  <p>{publicText(card.text)}</p>
+                  {card.claimIds.length > 0 && <Why model={model} ids={card.claimIds} />}
                 </article>
               ))}
-              {riskClaims.length === 0 &&
-                limitationItems.map((item) => (
-                  <article key={item.id} className="cv2-list-item is-warning">
-                    <div className="cv2-list-meta">
-                      <span className="cv2-tag cv2-tag-neutral">{item.status.label}</span>
-                    </div>
-                    <h3>{publicText(item.title)}</h3>
-                    <p>{publicText(item.text)}</p>
-                    <Why model={model} ids={[item.claimId]} />
-                  </article>
-                ))}
             </div>
           )}
         </section>
