@@ -64,16 +64,27 @@ export function projectStatement(source:FinancialStatementSnapshot, documentId:s
     received:source.source.receivedAt,documentId,scale:source.confirmedScale,sourceTag:detectSourceTag(source),values};
 }
 const ends=['03-31','06-30','09-30'];
-const quarterEnds=['03-31','06-30','09-30','12-31'] as const;
+function monthEndDate(year:number,month:number){
+  const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
+  return `${year}-${String(month).padStart(2,'0')}-${String(lastDay).padStart(2,'0')}`;
+}
 export function validStatementPeriod(p:FinancialStatementSnapshot['period']){
   if(!validDate(p.asOf)||p.year!==Number(p.asOf!.slice(0,4)))return false;
   if(p.kind==='SNAPSHOT')return p.flowPeriodType==='UNKNOWN';
   if(!validDate(p.from)||!validDate(p.to)||p.to!==p.asOf||p.from!>p.to!||p.from!.slice(0,4)!==String(p.year))return false;
   if(p.kind==='ANNUAL')return p.flowPeriodType==='FULL_YEAR'&&p.monthsCovered===12&&p.from===p.year+'-01-01'&&p.to===p.year+'-12-31';
-  const quarter=quarterEnds.indexOf(p.to!.slice(5) as typeof quarterEnds[number])+1;
-  if(p.kind!=='INTERIM'||!quarter)return false;
-  return p.flowPeriodType==='CUMULATIVE_YTD'?p.from===p.year+'-01-01'&&p.monthsCovered===quarter*3
-    :p.flowPeriodType==='STANDALONE_PERIOD'?p.monthsCovered===3&&p.from===p.year+'-'+['01','04','07','10'][quarter-1]+'-01':p.flowPeriodType==='UNKNOWN';
+  if(p.kind!=='INTERIM')return false;
+  const endMonth=Number(p.to!.slice(5,7));
+  if(endMonth<1||endMonth>12||p.to!==monthEndDate(p.year,endMonth))return false;
+  if(p.flowPeriodType==='CUMULATIVE_YTD'){
+    return p.from===p.year+'-01-01'&&p.monthsCovered===endMonth;
+  }
+  if(p.flowPeriodType==='STANDALONE_PERIOD'){
+    const startMonth=Number(p.from!.slice(5,7));
+    return startMonth>=1&&startMonth<=endMonth&&p.from===`${p.year}-${String(startMonth).padStart(2,'0')}-01`
+      &&p.monthsCovered===endMonth-startMonth+1&&p.monthsCovered>=1&&p.monthsCovered<=11;
+  }
+  return p.flowPeriodType==='UNKNOWN';
 }
 export type StatementColumn={id:string;year:number;annual:boolean;title:string;basis:string;period?:StatementPeriod};
 export function statementColumns(matrix:StatementMatrix,history=false):StatementColumn[]{
@@ -96,12 +107,11 @@ export function statementColumns(matrix:StatementMatrix,history=false):Statement
       const title=year+' · '+(index+1)+' кв.';
       if(!matches.length)columns.push({id:date,year,title,annual:false,basis:'',period:undefined});
       for(const p of matches){
-        const basis=p.period.flowPeriodType==='CUMULATIVE_YTD'?p.period.monthsCovered+' мес. с начала года':p.period.flowPeriodType==='STANDALONE_PERIOD'?'Отдельный квартал':'Только баланс';
-        columns.push({id:p.id,year,title,annual:false,basis,period:p});
+        columns.push({id:p.id,year,title,annual:false,basis:interimBasis(p),period:p});
       }
     }
     for(const p of interim.filter(p=>p.period.year===year&&!ends.includes(p.period.asOf!.slice(5)))){
-      columns.push({id:p.id,year,title:p.period.asOf!,annual:false,basis:'Только баланс',period:p});
+      columns.push({id:p.id,year,title:p.period.asOf!,annual:false,basis:interimBasis(p),period:p});
     }
   }
   return columns;

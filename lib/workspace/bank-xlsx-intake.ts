@@ -95,8 +95,9 @@ export function inspectSberBusinessXlsxRows(rows:readonly BankXlsxRow[],rowNumbe
     const db=amount(debitText),cr=amount(creditText);
     if(db!==null&&cr!==null)throw Error('BANK_XLSX_BOTH_DIRECTIONS');
     if(db===null&&cr===null)throw Error('BANK_XLSX_TRANSACTION_AMOUNT_MISSING');
-    const purpose=cell(row,purposeCol);
-    if(!purpose)throw Error('BANK_XLSX_PURPOSE_MISSING');
+    const rawPurpose=cell(row,purposeCol);
+    const purpose=rawPurpose||'Назначение платежа не указано';
+    if(!rawPurpose&&!output.warnings.includes('BANK_XLSX_PURPOSE_MISSING'))output.warnings.push('BANK_XLSX_PURPOSE_MISSING');
     const minor=db??cr!;
     if(db!==null)totalOut+=minor;else totalIn+=minor;
     if(!Number.isSafeInteger(totalIn)||!Number.isSafeInteger(totalOut))throw Error('BANK_XLSX_TOTAL_OVERFLOW');

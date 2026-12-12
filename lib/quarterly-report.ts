@@ -160,11 +160,19 @@ export function parseQuarterlyReportText(text: string, fileName: string): Quarte
   }
   const lower = normalized.toLowerCase();
   const subject = detectCompany(normalized);
-  const declaredScales = new Set<number>();
-  if (/млн\.?\s*руб|океи\s*[:|]?\s*385/.test(lower)) declaredScales.add(1_000_000);
-  if (/тыс\.?\s*руб|океи\s*[:|]?\s*384/.test(lower)) declaredScales.add(1_000);
-  if (/единица измерения\s*[:|]?\s*(?:в\s+)?руб|океи\s*[:|]?\s*383/.test(lower)) declaredScales.add(1);
-  const unitDeclarations = lower.split("\n").filter(line => /единица измерения|валюта отч[её]тности|^валюта\s*[:|]/.test(line));
+  const officialScales = new Set<number>();
+  const unitDeclarations = lower.split("\n").filter(line => /единица измерения|валюта отч[её]тности|^валюта\s*[:|]|океи\s*[:|]?\s*38[345]\b/.test(line));
+  for (const line of unitDeclarations) {
+    if (/океи\s*[:|]?\s*385\b/.test(line) || (/единица измерения/.test(line) && /млн\.?\s*руб/.test(line))) officialScales.add(1_000_000);
+    if (/океи\s*[:|]?\s*384\b/.test(line) || (/единица измерения/.test(line) && /тыс\.?\s*руб/.test(line))) officialScales.add(1_000);
+    if (/океи\s*[:|]?\s*383\b/.test(line) || (/единица измерения\s*[:|]?\s*(?:в\s+)?руб/.test(line) && !/(?:тыс|млн)\.?\s*руб/.test(line))) officialScales.add(1);
+  }
+  const declaredScales = new Set<number>(officialScales);
+  if (declaredScales.size === 0) {
+    if (/млн\.?\s*руб/.test(lower)) declaredScales.add(1_000_000);
+    if (/тыс\.?\s*руб/.test(lower)) declaredScales.add(1_000);
+    if (/единица измерения\s*[:|]?\s*(?:в\s+)?руб/.test(lower)) declaredScales.add(1);
+  }
   const unsupportedDeclaration = unitDeclarations.some(line => !/руб|₽|rub\b|океи\s*[:|]?\s*38[345]\b/.test(line)
     || /доллар|евро|франк|фунт|тенге|юан|гривн|\b(?:usd|eur|kzt|cny|chf|gbp|byn|uah)\b/.test(line)
     || /белорусск|миллиард|млрд/.test(line));

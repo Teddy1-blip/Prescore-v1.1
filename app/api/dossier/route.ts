@@ -3,7 +3,7 @@ import {autoFinancialFromReview,reviewedFinancial} from '../../../lib/workspace/
 import {nullableFinancialNumber} from '../../../lib/credit-engine/financial-analysis/normalizer';
 import {buildDossierAnchorAnalysis,withDossierSources} from '../../../lib/workspace/dossier-bank';
 import type {AnalysisResult} from '../../../lib/prescore';
-import {bureauRoles,readBureau,bureauEnvelope} from '../../../lib/workspace/bureau-review';
+import {bureauRoles,canConfirmBureauReview,readBureau,bureauEnvelope} from '../../../lib/workspace/bureau-review';
 import type {PrivateSource} from '../../../lib/workspace/dossier-sources';
 import {recognizeDossierBatch} from '../../../lib/workspace/dossier-ocr';
 import {settlementEvent} from '../../../lib/workspace/settlement-events';
@@ -88,10 +88,11 @@ export async function POST(request:Request){
         if(!row){await tx.query('ROLLBACK');return reply({error:'Документ недоступен.'},404);}
         const payload=row.payload as PrivateSource;
         if(payload.bki){await tx.query('COMMIT');return reply({confirmed:true});}
-        if(!payload.ocr||payload.ocr.through!==payload.ocr.total||payload.review?.status!=='BUREAU_CONFIRM'){
+        if(!payload.ocr||payload.ocr.through!==payload.ocr.total||!canConfirmBureauReview(payload.review?.status)){
           await tx.query('ROLLBACK');return reply({error:'Сначала проверьте полный отчёт и его владельца.'},409);
         }
         const bki=readBureau(payload.ocr.pages.map(p=>p.text).join('\n\f\n'),payload.envelope.fileName??'',String(row.company_inn),payload.relationship??'Компания-заёмщик');
+        if(!bki.obligations.length){await tx.query('ROLLBACK');return reply({error:'В отчёте БКИ не найдены подтверждённые обязательства.'},409);}
         payload.bki=bki;payload.envelope=bureauEnvelope(payload,bki);payload.review!.status='BUREAU_CONFIRMED';
         await tx.query('UPDATE dossier_sources SET payload=$1 WHERE dossier_id=$2 AND source_id=$3',[JSON.stringify(payload),body.id,body.sourceId]);
         const current=(await tx.query("SELECT id,payload FROM analyses WHERE owner_email=$1 AND company_inn=$2 AND archive_state='ACTIVE' ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE",[user.email,row.company_inn])).rows[0];

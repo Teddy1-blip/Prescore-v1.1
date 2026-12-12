@@ -1,6 +1,5 @@
 import {randomUUID} from 'node:crypto';
 import {documentStorage} from '../../../lib/storage/documents';
-import {stagingOwnerWorkspace} from '../../../lib/platform/staging-access';
 import {saveDossier,ownedDossier} from '../../../lib/workspace/dossier';
 import {dossierSources} from '../../../lib/workspace/dossier-sources';
 import {withDossierSources} from '../../../lib/workspace/dossier-bank';
@@ -29,7 +28,6 @@ export async function POST(request: Request) {
     if (!statements.length || statements.length > MAX_FILES) return Response.json({ error: "Добавьте от 1 до 30 выписок" }, { status: 400 });
     const candidates: StatementInput[] = [];
     const originals = new Map<string, Uint8Array>();
-    const keepOriginals = stagingOwnerWorkspace(user.email);
     const excluded = new Map<number, StatementScreeningResult>();
     let totalLength = 0;
     for (const [index, item] of statements.entries()) {
@@ -55,7 +53,7 @@ export async function POST(request: Request) {
         excluded.set(index,{fileName,status:"UNSUPPORTED",contentHash,sourceId:`statement:${contentHash}`,reason:"Банковский анализ принимает TXT 1CClientBankExchange в UTF-8 или Windows-1251."});
         continue;
       }
-      if (keepOriginals && typeof content !== "string") originals.set(contentHash, content);
+      originals.set(contentHash, typeof content === "string" ? Buffer.from(content, "utf8") : content);
       candidates.push({fileName,text,fileHash:typeof content!=="string",contentHash,sourceId:`statement:${contentHash}`});
     }
     stage='BANK_SCREEN';

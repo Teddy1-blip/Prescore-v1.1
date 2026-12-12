@@ -67,7 +67,7 @@ export function Analyze({onResult,dossierId}:{dossierId?:string;onResult:(result
   const candidates:BankUpload[]=[],rejected:Array<{fileName:string;reason:string}>=[];
   try{for(const file of files){
    if(statements.length+candidates.length>=30){rejected.push({fileName:file.name,reason:'До 30 файлов в одном запросе.'});continue;}
-   if(!/\.txt$/i.test(file.name)||file.size>15*1024*1024){rejected.push({fileName:file.name,reason:'Нужен TXT 1CClientBankExchange до 15 МБ. Excel, PDF и архивы не поддерживаются.'});continue;}
+   if(!/\.txt$/i.test(file.name)||file.size>15*1024*1024){rejected.push({fileName:file.name,reason:'В эту форму загружается TXT 1CClientBankExchange до 15 МБ. Выписки Excel (СберБизнес XLSX), ОСВ и БФО в PDF/Excel загружайте в разделе «Документы».'});continue;}
    try {
     const buffer=await file.arrayBuffer();
     const bytes=new Uint8Array(buffer), chunks:string[]=[];

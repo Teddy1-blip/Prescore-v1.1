@@ -198,7 +198,7 @@ export function financialTableRows(source: PdfTextItem[], page: number,raster=fa
     const cols = columnsAt(items, header,raster);
     if (!cols.length) continue;
     const codeCenter = header.x + header.w / 2;
-    const codes = items.filter(t => t.y < header.y - header.h * .6 && (!headers[h + 1] || t.y > headers[h + 1].y) && /^[12]\d{3}$/.test(t.s) && Math.abs(t.x + t.w / 2 - codeCenter) < (raster ? Math.max(10,header.h * 1.7) : header.h * .95));
+    const codes = items.filter(t => t.y < header.y - header.h * .6 && (!headers[h + 1] || t.y > headers[h + 1].y) && /^(?:[12]\d{3}|3600)$/.test(t.s) && Math.abs(t.x + t.w / 2 - codeCenter) < (raster ? Math.max(10,header.h * 1.7) : header.h * .95));
     for (const code of codes) {
       const rowBand = items.filter(t => Math.abs(t.y - code.y) <= Math.max(4, code.h * .55));
       // A nearby line number or a note outside the code column cannot anchor a row.

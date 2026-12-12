@@ -452,6 +452,103 @@ function parseNbkiObligation(block: string, index: number): CreditObligation | n
   };
 }
 
+function parseModernNbkiObligations(text: string, pageBreaks: number[]): CreditObligation[] {
+  const uidPattern = /УИд договора:\s*([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}-[a-f0-9])/giu;
+  const matches = [...text.matchAll(uidPattern)];
+  if (!matches.length) return [];
+  const byUid = new Map<string, CreditObligation>();
+  let page = 1;
+  for (let i = 0; i < matches.length; i += 1) {
+    const match = matches[i];
+    const uid = match[1].toLowerCase();
+    const offset = match.index ?? 0;
+    while (page <= pageBreaks.length && pageBreaks[page - 1] < offset) page += 1;
+    const block = text.slice(offset + match[0].length, matches[i + 1]?.index ?? text.length);
+
+    const loanMatch = block.match(/(?:^|\n)[ \t]*За[её]мщик[ \t]+(\d{2}-\d{2}-\d{4})[ \t]+(Договор займа|Кредит[^\n]*|Кредитная линия[^\n]*)/im);
+    const guarMatch = block.match(/(?:^|\n)[ \t]*Принципал по[ \t]+(\d{2}-\d{2}-\d{4})[ \t]+Независимая/im);
+    const isGuarantee = Boolean(guarMatch);
+    const isLoan = Boolean(loanMatch) && !isGuarantee;
+    const product = isGuarantee ? "Банковская гарантия" : isLoan ? (loanMatch![2].trim() || "Кредит / заём") : "Кредитное обязательство";
+    const role = isGuarantee ? "Принципал" : isLoan ? "Заёмщик" : "Не указано";
+    const openedAt = dateValue(loanMatch?.[1] ?? guarMatch?.[1] ?? "");
+
+    const nominalRow = block.match(/(?:^|\n)[ \t]*(\d+(?:[,.]\d{2}))[ \t]+RUB[ \t]{2,}(?:Н\/Д|\d+(?:[,.]\d{2}))/im);
+    const nominal = nominalRow ? numberValue(nominalRow[1]) : null;
+
+    const termMatch = block.match(/Прекращение обязательства[ \t]{2,}Дата прекращения[ \t]*\r?\n[ \t]*Надлежащее исполнение обязательства[ \t]{2,}(\d{2}-\d{2}-\d{4})/i);
+    const terminatedAt = termMatch ? dateValue(termMatch[1]) : "";
+    const status = terminatedAt ? "Закрыт" : "Активный";
+
+    // Parse latest dated urgent debt row (Срочная задолженность table: 8 columns separated by 2+ spaces).
+    let outstandingTotal: number | null = null;
+    let outstandingPrincipal: number | null = null;
+    let updatedAt = "";
+    const urgentHeading = block.match(/(?:^|\n)[ \t]*Срочная задолженность[ \t]*(?=\r?\n)/im);
+    if (urgentHeading) {
+      const tail = block.slice((urgentHeading.index ?? 0) + urgentHeading[0].length);
+      const after = tail.search(/(?:^|\n)[ \t]*(?:Просроченная задолженность|Условия платежей|Внесение платежей|УИд договора:|Сведения об источнике)/im);
+      const section = after >= 0 ? tail.slice(0, after) : tail;
+      const datedRows: Array<{ asOf: string; total: number; principal: number }> = [];
+      for (const line of section.split(/\r?\n/u)) {
+        const cells = line.trim().split(/[ \t]{2,}/u);
+        if (cells.length !== 8 || !/^\d{2}-\d{2}-\d{4}$/.test(cells[0]) || !["Да", "Нет"].includes(cells[1])) continue;
+        const tot = numberValue(cells[2]);
+        const prin = numberValue(cells[3]);
+        const asOf = dateValue(cells[6]);
+        if (asOf && tot !== null && prin !== null && prin <= tot) {
+          datedRows.push({ asOf, total: tot, principal: prin });
+        }
+      }
+      datedRows.sort((a, b) => b.asOf.localeCompare(a.asOf));
+      if (datedRows[0]) {
+        outstandingTotal = datedRows[0].total;
+        outstandingPrincipal = datedRows[0].principal;
+        updatedAt = datedRows[0].asOf;
+      }
+    }
+
+    const overdueRaw = block.match(/Просроченная задолженность:\s*([^\n]+)/i)?.[1]?.trim() ?? "";
+    const overdueAmount = /^н\/д$/i.test(overdueRaw) ? null : numberValue(overdueRaw);
+
+    const creditor = (block.match(/(?:Наименование источника|Кредитор):\s*([^\n]+)/i)?.[1]?.trim() || "Кредитор НБКИ").replace(/\s{2,}.*$/, "");
+    const existing = byUid.get(uid);
+    const obligation: CreditObligation = {
+      id: `nbki-uid-${uid}`,
+      creditor: existing?.creditor && existing.creditor !== "Кредитор НБКИ" ? existing.creditor : creditor,
+      product: existing?.product && existing.product !== "Кредитное обязательство" ? existing.product : product,
+      status: terminatedAt ? "Закрыт" : existing?.status ?? status,
+      role: existing?.role && existing.role !== "Не указано" ? existing.role : role,
+      openedAt: existing?.openedAt || openedAt,
+      scheduledCloseAt: terminatedAt || existing?.scheduledCloseAt || "",
+      updatedAt: updatedAt && (!existing?.updatedAt || updatedAt >= existing.updatedAt) ? updatedAt : existing?.updatedAt || "",
+      originalAmount: nominal ?? existing?.originalAmount ?? null,
+      creditLimit: isGuarantee ? null : (nominal ?? existing?.creditLimit ?? null),
+      outstandingPrincipal: isGuarantee ? null : (outstandingPrincipal ?? existing?.outstandingPrincipal ?? null),
+      totalOutstanding: isGuarantee ? null : (outstandingTotal ?? existing?.totalOutstanding ?? null),
+      monthlyPayment: existing?.monthlyPayment ?? null,
+      nextPaymentAmount: existing?.nextPaymentAmount ?? null,
+      nextPaymentDate: existing?.nextPaymentDate ?? "",
+      annualRate: existing?.annualRate ?? null,
+      rateLabel: existing?.rateLabel ?? "Ставка не указана",
+      overdueAmount: overdueAmount ?? existing?.overdueAmount ?? null,
+      maxDelinquencyDays: existing?.maxDelinquencyDays ?? null,
+      fieldProvenance: {
+        ...(existing?.fieldProvenance ?? {}),
+        ...(overdueAmount === 0 ? { overdueAmount: { origin: "REPORTED" as const, value: 0, reference: `NBKI УИд ${uid} Просроченная задолженность: 0` } } : {}),
+        ...(outstandingPrincipal === 0 ? { principalOutstanding: { origin: "REPORTED" as const, value: 0, reference: `NBKI УИд ${uid} Срочная задолженность: 0` } } : {}),
+      },
+      paymentQuality: delinquencyQuality(existing?.maxDelinquencyDays ?? null, overdueAmount ?? existing?.overdueAmount ?? null),
+      collateral: "",
+      guaranteeAmount: isGuarantee ? (nominal ?? existing?.guaranteeAmount ?? null) : null,
+      accountNumber: uid,
+      sourcePageHint: pageBreaks.length ? `Страница ${page} · УИд ${uid}` : `УИд ${uid}`,
+    };
+    byUid.set(uid, obligation);
+  }
+  return [...byUid.values()];
+}
+
 function parseNbkiReport(source: string, fileName: string): CreditHistoryReport {
   const text = normalizedText(source);
   const tableHeaders = [...text.matchAll(/(?:^|\n)\s*Счет\s+Договор\s+Состояние\s+Баланс\s*\n/g)];
@@ -466,16 +563,18 @@ function parseNbkiReport(source: string, fileName: string): CreditHistoryReport 
     if (item && pageBreaks.length) item.sourcePageHint = `Страница ${page} · ${item.sourcePageHint}`;
     return item;
   }).filter((item): item is CreditObligation => Boolean(item));
-  const obligations = [...new Map(parsed.map((item) => [item.accountNumber || item.id, item])).values()];
-  const summary = text.match(/Сводка\s+Счета[\s\S]*?(?=Субъект:\s*Кредитная история)/i)?.[0] ?? "";
+  const modernParsed = parseModernNbkiObligations(text, pageBreaks);
+  const combined = [...modernParsed, ...parsed];
+  const obligations = [...new Map(combined.map((item) => [item.accountNumber || item.id, item])).values()];
+  const summary = text.match(/Сводка\s+Счета[\s\S]*?(?=Субъект:\s*Кредитная история|Запросы)/i)?.[0] ?? "";
   const warnings: string[] = [...parserCompletenessWarnings(obligations)];
-  if (obligations.some((item) => item.totalOutstanding === null || item.monthlyPayment === null || item.annualRate === null)) warnings.push("В части старых записей НБКИ отсутствуют остаток, платёж или ставка; Прескор показывает «нет данных» и ничего не рассчитывает вместо бюро.");
+  if (obligations.some((item) => item.totalOutstanding === null || item.monthlyPayment === null || item.annualRate === null)) warnings.push("В части записей НБКИ отсутствуют остаток, платёж или ставка; Прескор показывает «нет данных» и ничего не рассчитывает вместо бюро.");
   if (!obligations.length) warnings.push("Счета из корпоративного отчёта НБКИ не распознаны; нужна ручная проверка формата.");
   return finishReport({
     source: "НБКИ",
     subjectType: "Юридическое лицо",
-    subjectName: (text.match(/Наименование организации\s*\n\s*(?:Субъект\s*\n\s*)?([^\n]+)/i)?.[1]?.split(/\s{2,}/)[0]?.trim() || text.match(/Сокращ\. наименование:\s*([^\n]+)/i)?.[1]?.trim() || "Субъект не определён"),
-    subjectInn: text.match(/ИНН\s*\n\s*Номер\s*\n\s*(\d{10,12})/i)?.[1] ?? "",
+    subjectName: (text.match(/Наименование организации\s*\n\s*(?:Субъект\s*\n\s*)?([^\n]+)/i)?.[1]?.split(/\s{2,}/)[0]?.trim() || text.match(/Сокращ\. наименование:\s*([^\n]+)/i)?.[1]?.trim() || text.match(/Полное наименование:\s*([^\n]+)/i)?.[1]?.trim() || "Субъект не определён"),
+    subjectInn: text.match(/ИНН\s*\n\s*Номер\s*\n\s*(\d{10,12})/i)?.[1] ?? text.match(/Номер налогоплательщика:\s*(\d{10,12})/i)?.[1] ?? "",
     relationshipToCompany: "Компания-заёмщик",
     affectsCompanyDebt: true,
     reportDate: dateValue(text.match(/Предоставлен[\s\S]{0,300}?(\d{2}-\d{2}-\d{4})/i)?.[1]),
@@ -560,7 +659,7 @@ export function parseCreditHistoryText(text: string, fileName = "credit-history.
       warnings:fields.obligations.length?parserCompletenessWarnings(fields.obligations):['Строки обязательств ОКБ требуют сверки с оригиналом.']});
   }
   if (/Рейтинг и портрет заёмщика|Главное о кредитной истории/i.test(source)) return parseSbReport(source, fileName);
-  if (/Субъект:\s*Кредитная история юридического лица|При наличии вопросов обратитесь в НБКИ/i.test(source)) return parseNbkiReport(source, fileName);
+  if (/Субъект:\s*Кредитная история юридического лица|При наличии вопросов обра(?:титесь|щайтесь) в НБКИ|Кредитный отчет для субъекта[\s\S]{0,600}УИд договора:/i.test(source)) return parseNbkiReport(source, fileName);
   throw new Error("Формат БКИ пока не распознан. Проверьте, что выбран отчёт НБКИ, ОКБ или СБ БКИ.");
 }
 

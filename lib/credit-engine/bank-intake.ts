@@ -426,11 +426,20 @@ function bankNameFromDocuments(documents: ParsedDocument[], accounts: AccountBlo
     const label = normalizedBankLabel(value);
     if (label) candidates.set(label, (candidates.get(label) ?? 0) + 1);
   };
+  const addByBik = (bik: string) => {
+    if (bik.replace(/\D/g, "") === "044525092") candidates.set("Модульбанк", (candidates.get("Модульбанк") ?? 0) + 1);
+  };
   for (const doc of documents) {
     const payerAccount = normalizeAccount(field(doc, "ПлательщикСчет", "СчетПлательщика"));
     const recipientAccount = normalizeAccount(field(doc, "ПолучательСчет", "СчетПолучателя"));
-    if (accountSet.has(payerAccount)) add(field(doc, "ПлательщикБанк1", "БанкПлательщика", "ПлательщикБанк", "НаименованиеБанкаПлательщика"));
-    if (accountSet.has(recipientAccount)) add(field(doc, "ПолучательБанк1", "БанкПолучателя", "ПолучательБанк", "НаименованиеБанкаПолучателя"));
+    if (accountSet.has(payerAccount)) {
+      addByBik(field(doc, "ПлательщикБИК", "БИКПлательщика"));
+      add(field(doc, "ПлательщикБанк1", "БанкПлательщика", "ПлательщикБанк", "НаименованиеБанкаПлательщика"));
+    }
+    if (accountSet.has(recipientAccount)) {
+      addByBik(field(doc, "ПолучательБИК", "БИКПолучателя"));
+      add(field(doc, "ПолучательБанк1", "БанкПолучателя", "ПолучательБанк", "НаименованиеБанкаПолучателя"));
+    }
   }
   const detected = [...candidates.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   return detected || bankNameFromHeader(header, fileName);
@@ -520,12 +529,28 @@ function parseExchange(text: string) {
     throw new Error("Личный счёт 40817 не является подтверждённым расчётным счётом компании.");
   }
   if (!documents.length) throw new Error("В выписке нет операций. Владение счётом по этой выписке не подтверждено.");
+  const rubleCode = (code: string) => !code || /^(?:RUB|RUR|643|810|руб\.?|российский рубль)$/i.test(code.trim());
+  const isForeignAccount = (account: string) => /^\d{20}$/.test(account) && !["643", "810"].includes(account.slice(5, 8));
+  const foreignAccountSet = new Set(accounts.filter(({ account }) => isForeignAccount(account)).map(({ account }) => account));
+  const rubleAccounts = accounts.filter(({ account }) => !foreignAccountSet.has(account));
+  const rubleDocuments = documents.filter((doc) => {
+    if (!rubleCode(field(doc, "Валюта", "КодВалюты"))) return false;
+    const payer = normalizeAccount(field(doc, "ПлательщикСчет", "СчетПлательщика"));
+    const recipient = normalizeAccount(field(doc, "ПолучательСчет", "СчетПолучателя"));
+    if ((payer && foreignAccountSet.has(payer)) || (recipient && foreignAccountSet.has(recipient))) return false;
+    return true;
+  });
+  const headerForeign = !rubleCode(field(header, "Валюта", "КодВалюты"));
+  const skippedForeignCurrency = headerForeign || foreignAccountSet.size > 0 || rubleDocuments.length < documents.length;
+  if (skippedForeignCurrency && (headerForeign || !rubleAccounts.length || !rubleDocuments.length)) {
+    throw new Error("Для рублёвого анализа нужны выписки в рублях. Валютные суммы требуют отдельного расчёта.");
+  }
   // Some bank 1C exports put every dated account section before every
   // payment document. The most recently printed section is then NOT the
   // payment's account. Resolve the posting account from the document's
   // own payer/recipient side, never from an unrelated preceding section.
-  const declared = new Set(accounts.map((item) => item.account).filter(Boolean));
-  for (const document of documents) {
+  const declared = new Set(rubleAccounts.map((item) => item.account).filter(Boolean));
+  for (const document of rubleDocuments) {
     const payer = normalizeAccount(field(document, "ПлательщикСчет", "СчетПлательщика"));
     const recipient = normalizeAccount(field(document, "ПолучательСчет", "СчетПолучателя"));
     const payerOwn = Boolean(payer && declared.has(payer));
@@ -545,7 +570,7 @@ function parseExchange(text: string) {
       document.__account = "";
     }
   }
-  return { header, accounts, documents };
+  return { header, accounts: rubleAccounts, documents: rubleDocuments, skippedForeignCurrency };
 }
 
 function deriveIdentity(documents: ParsedDocument[], accounts: AccountBlock[], header: Record<string, string> = {}) {
@@ -595,12 +620,6 @@ function deriveIdentity(documents: ParsedDocument[], accounts: AccountBlock[], h
 
 export function inspectBankStatement(text: string, fileName = "bank.txt"): StatementInspection {
   const { header, accounts, documents } = parseExchange(text);
-  const rubleCode = (code: string) => !code || /^(?:RUB|RUR|643|810|руб\.?|российский рубль)$/i.test(code.trim());
-  const foreignAccount = accounts.some(({ account }) => /^\d{20}$/.test(account) && !["643", "810"].includes(account.slice(5, 8)));
-  if (foreignAccount || !rubleCode(field(header, "Валюта", "КодВалюты")) ||
-      documents.some((doc) => !rubleCode(field(doc, "Валюта", "КодВалюты")))) {
-    throw new Error("Для рублёвого анализа нужны выписки в рублях. Валютные суммы требуют отдельного расчёта.");
-  }
   const identity = deriveIdentity(documents, accounts, header);
   const dates = documents.map((doc) => normalizeDate(field(doc, "Дата"))).filter(Boolean).sort();
   const declaredFrom = [...accounts.map((item) => item.periodFrom), normalizeDate(field(header, "ДатаНачала"))].filter(Boolean).sort()[0];
@@ -763,9 +782,10 @@ function analyzeCombinedStatement(
   bankNames: string[],
   canonicalBatch: CanonicalTransactionBatch,
 ): AnalysisResult {
-  const { header, accounts, documents } = parseExchange(text);
+  const { header, accounts, documents, skippedForeignCurrency } = parseExchange(text);
   const identity = deriveIdentity(documents, accounts, header);
   const warnings: string[] = [];
+  if (skippedForeignCurrency) warnings.push("FOREIGN_CURRENCY_ACCOUNT_SKIPPED");
 
   const shadowClassifications: Array<{ transaction: CanonicalTransaction; classification: TransactionClassification }> = [];
   const transactions = canonicalBatch.retained.map((item): NormalizedTransaction => {
@@ -1050,7 +1070,9 @@ function addSourceFoundation(
 ): AnalysisResult {
   const bankStatements = inputs.map((input, index) => {
     const inspection = inspections[index];
+    const parsedInput = parseExchange(input.text);
     const warnings: string[] = [];
+    if (parsedInput.skippedForeignCurrency) warnings.push("FOREIGN_CURRENCY_ACCOUNT_SKIPPED");
     if (!inspection.openingBalanceKnown) warnings.push("Начальный остаток не подтверждён для всех счетов источника.");
     if (!inspection.endingBalanceKnown) warnings.push("Конечный остаток не подтверждён для всех счетов источника.");
     return {
@@ -1061,7 +1083,7 @@ function addSourceFoundation(
       companyInn: inspection.companyInn,
       companyName: inspection.companyName,
       ownerEvidence: { rule: "DECLARED_ACCOUNT_AND_PARTY_INN" as const, matchingSides: inspection.ownerEvidenceCount },
-      accountCoverage: parseExchange(input.text).accounts.map((a) => ({ account: a.account, periodFrom: a.periodFrom || inspection.coveragePeriodFrom, periodTo: a.periodTo || inspection.coveragePeriodTo })).filter((a) => a.account),
+      accountCoverage: parsedInput.accounts.map((a) => ({ account: a.account, periodFrom: a.periodFrom || inspection.coveragePeriodFrom, periodTo: a.periodTo || inspection.coveragePeriodTo })).filter((a) => a.account),
       fileName: input.fileName,
       sourceName: inspection.bankName,
       periodFrom: inspection.coveragePeriodFrom ?? inspection.periodFrom,
@@ -1112,11 +1134,13 @@ function addSourceFoundation(
   return { ...enrichedPortfolio, ...buildRiskShadow({ analysis: enrichedPortfolio, asOfDate: canonical.periodTo }) };
 }
 
+export const STORED_TRANSACTIONS_LIMIT = 50_000;
+
 export function analysisForStorage(result: AnalysisResult) {
   // A truncated normalized list is an audit/display projection only. It must never be
   // treated as the complete raw statement dataset for a future engine recalculation.
   const originalTransactionCount = result.originalTransactionCount ?? result.transactions?.length ?? 0;
-  const transactions = (result.transactions ?? []).slice(0, 10_000).map((item) => ({
+  const transactions = (result.transactions ?? []).slice(0, STORED_TRANSACTIONS_LIMIT).map((item) => ({
     ...item,
     account: item.account ? `••••${item.account.slice(-4)}` : "",
     purpose: item.purpose.slice(0, 500),

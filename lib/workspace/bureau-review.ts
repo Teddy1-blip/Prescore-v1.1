@@ -88,6 +88,10 @@ export function modernNbkiSummaryReview(pages:OcrPage[],payload:PrivateSource):D
  return base;
 }
 
+export function canConfirmBureauReview(status: string | undefined | null): boolean {
+  return status === 'BUREAU_CONFIRM' || status === 'BUREAU_STRUCTURE_REVIEW';
+}
+
 export function bureauReview(pages:OcrPage[],payload:PrivateSource,warnings:string[]):DocumentReview {
   const base={version:'PRESCORE-BKI-PARSER-2',fields:[],issues:[]};
   if(warnings.length||pages.some(p=>p.method==='UNREADABLE'))return {...base,status:'INCOMPLETE'};

@@ -61,17 +61,8 @@ export async function extractPdfText(bytes: Uint8Array, maxPages = Number.POSITI
   return pages.join("\n\f\n");
 }
 
-const xmlEntities: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
-
-function decodeXml(value: string) {
-  return value.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[\da-fA-F]+);/g, (reference, entity: string) => {
-    if (!entity.startsWith("#")) return xmlEntities[entity];
-    const hex = entity.startsWith("#x");
-    const code = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
-    if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return reference;
-    return String.fromCodePoint(code);
-  });
-}
+import { decodeXmlEntities, excelSerialToIsoDate, parseXlsxDateStyles, parseXlsxWorksheetXml } from "./xlsx-dates.ts";
+export { excelSerialToIsoDate, parseXlsxDateStyles, parseXlsxWorksheetXml };
 
 /** Retain worksheet and physical row identity for source-evidence review.
  * Legacy extractXlsxRows stays flattening for backward compatibility.
@@ -80,7 +71,10 @@ export function extractXlsxSheets(bytes: Uint8Array): Array<{sheet: string; rows
   const archive = unzipSync(bytes);
   const sharedXml = archive["xl/sharedStrings.xml"] ? strFromU8(archive["xl/sharedStrings.xml"]) : "";
   const shared = [...sharedXml.matchAll(/<(?:[\w.-]+:)?si\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?si>/g)]
-    .map((match) => decodeXml([...match[1].matchAll(/<(?:[\w.-]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?t>/g)].map((item) => item[1]).join("")));
+    .map((match) => decodeXmlEntities([...match[1].matchAll(/<(?:[\w.-]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?t>/g)].map((item) => item[1]).join("")));
+  const stylesXml = archive["xl/styles.xml"] ? strFromU8(archive["xl/styles.xml"]) : "";
+  const workbookXml = archive["xl/workbook.xml"] ? strFromU8(archive["xl/workbook.xml"]) : "";
+  const { dateStyleIndices, date1904 } = parseXlsxDateStyles(stylesXml, workbookXml);
   const sheets = Object.keys(archive).filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name))
     .sort((a,b) => Number(a.match(/sheet(\d+)/)?.[1]) - Number(b.match(/sheet(\d+)/)?.[1]));
   if (!sheets.length) throw new Error("В Excel не найдены листы с данными.");
@@ -88,26 +82,7 @@ export function extractXlsxSheets(bytes: Uint8Array): Array<{sheet: string; rows
   const result: Array<{sheet:string;rows:string[][];rowNumbers:number[]}> = [];
   for (const sheet of sheets) {
     const xml = strFromU8(archive[sheet]);
-    const rows: string[][] = [],rowNumbers:number[]=[];
-    for (const row of xml.matchAll(/<(?:[\w.-]+:)?row\b([^>]*)>([\s\S]*?)<\/(?:[\w.-]+:)?row>/g)) {
-      if (rows.length > 100_000) throw Error('XLSX_ROW_LIMIT');
-      const cells: string[] = [];
-      for (const cell of row[2].matchAll(/<(?:[\w.-]+:)?c\b([^>]*?)(?:\/\s*>|>([\s\S]*?)<\/(?:[\w.-]+:)?c>)/g)) {
-        const attrs = cell[1];
-        const body = cell[2] ?? "";
-        const raw = body.match(/<(?:[\w.-]+:)?v\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?v>/)?.[1]
-          ?? body.match(/<(?:[\w.-]+:)?t\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?t>/)?.[1] ?? "";
-        const value = raw && /\bt=["']s["']/.test(attrs) ? shared[Number(raw)] ?? "" : decodeXml(raw);
-        const column = attrs.match(/\br=["']([A-Z]+)\d+["']/i)?.[1]?.toUpperCase();
-        const index = column ? Array.from(column).reduce((n,c) => n*26+c.charCodeAt(0)-64,0)-1 : cells.length;
-        if (index >= 0 && index < 16384) cells[index] = value.trim();
-      }
-      if (cells.length) {
-        rows.push(cells);
-        const sourceRow=Number(row[1].match(/\br=["'](\d+)["']/)?.[1]);
-        rowNumbers.push(Number.isSafeInteger(sourceRow)&&sourceRow>0?sourceRow:(rowNumbers.at(-1)??0)+1);
-      }
-    }
+    const { rows, rowNumbers } = parseXlsxWorksheetXml(xml, shared, dateStyleIndices, date1904);
     result.push({sheet:sheet.slice('xl/worksheets/'.length),rows,rowNumbers});
   }
   return result;

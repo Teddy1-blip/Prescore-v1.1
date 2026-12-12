@@ -2,7 +2,7 @@ import {adaptCheckoBfo} from '../credit-engine/financial-analysis/checko-bfo-ada
 import {checkedBody} from '../external/checko.ts';
 import {paymentFacts,settlementState,type LoggedSettlementEvent,type PaymentFact,type SettlementEvent} from './settlement-events.ts';
 import {settlementPositions} from './settlement-positions.ts';
-import {readBureau} from './bureau-review.ts';
+import {canConfirmBureauReview,readBureau} from './bureau-review.ts';
 import {ledgerObservations} from './ledger-observations.ts';
 import {dossierDecisions} from './dossier-decisions.ts';
 import {verifiedCreditDocument} from './contract-portfolio.ts';
@@ -141,7 +141,7 @@ export function sourceProjection(rows:SourceRow[],inn:string,includeFull=true,in
     bureauReports:rows.flatMap(r=>r.payload.bki?[{id:r.id,source:r.payload.bki.source,date:r.payload.bki.reportDate,companyDebt:r.payload.bki.affectsCompanyDebt,
       obligations:r.payload.bki.obligations.map(o=>({creditor:o.creditor,product:o.product,status:o.status,principal:o.outstandingPrincipal,total:o.totalOutstanding,overdue:o.overdueAmount,reference:o.sourcePageHint}))}]:[]),
     reviews:rows.flatMap(r=>r.payload.review?[{id:r.id,name:r.payload.envelope.fileName,documentId:r.documentId,...r.payload.review,
-      bureauPreview:r.payload.review.status==='BUREAU_CONFIRM'&&r.payload.ocr?readBureau(r.payload.ocr.pages.map(p=>p.text).join('\n\f\n'),r.payload.envelope.fileName??'',inn,r.payload.relationship??'Компания-заёмщик').obligations.map(o=>({creditor:o.creditor,contract:o.accountNumber,total:o.totalOutstanding,principal:o.outstandingPrincipal,reference:o.sourcePageHint})):undefined,
+      bureauPreview:canConfirmBureauReview(r.payload.review.status)&&r.payload.ocr?(()=>{try{return readBureau(r.payload.ocr!.pages.map(p=>p.text).join('\n\f\n'),r.payload.envelope.fileName??'',inn,r.payload.relationship??'Компания-заёмщик').obligations.map(o=>({creditor:o.creditor,contract:o.accountNumber,total:o.totalOutstanding,principal:o.outstandingPrincipal,reference:o.sourcePageHint}));}catch{return undefined;}})():undefined,
       bureauPages:r.kind==='BKI'&&r.payload.ocr&&!r.payload.bki?r.payload.ocr.pages.map(p=>({page:p.page,text:p.text})):undefined,ocr:r.payload.ocr?{through:r.payload.ocr.through,total:r.payload.ocr.total,layout:r.payload.ocr.layout,version:r.payload.ocr.version}:null,verified:r.payload.verified??{}}]:[]),
     counterpartyChecks:includeFull?rows.flatMap(r=>r.payload.counterpartyCheck?[r.payload.counterpartyCheck]:[]).sort((a,b)=>b.fetchedAt.localeCompare(a.fetchedAt)):[],
     sheets:includeFull?rows.flatMap(r=>r.payload.calendarSheet?[{id:r.id,name:r.payload.envelope.fileName??'График',rows:r.payload.calendarSheet,confirmed:Object.keys(r.payload.sheetEntries??{}).map(Number)}]:[]):[],

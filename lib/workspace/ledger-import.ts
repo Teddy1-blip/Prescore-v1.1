@@ -1,5 +1,5 @@
 import {validInn} from '../external/checko-inn.ts';
-export type LedgerBalance = {account:string;party:string;contract:string|null;debit:number|null;credit:number|null;asOf:string;row:number;partyInn?:string;component?:string;due?:string};
+export type LedgerBalance = {account:string;party:string;contract:string|null;debit:number|null;credit:number|null;asOf:string;row:number;partyInn?:string;component?:string;due?:string;warning?:string};
 function amount(text:string) {
   if (!text.trim()) return null;
   const value=text.replace(/[\s\u00a0]/g,'').replace(',','.');

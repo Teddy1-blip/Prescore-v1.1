@@ -81,6 +81,7 @@ export function withDossierSources(bank:AnalysisResult, rows:SourceRow[]):Analys
       seenAccountPeriods.set(p.account,list);
     }
   }
+  const xlsxSupersededByTxt = hasRealBankMetrics && selectedXlsxRows.length > 0;
   const xlsxInputs=!hasRealBankMetrics
     ? selectedXlsxRows.flatMap(row=>bankXlsxToStatementInputs({
         sheets:row.payload.bankXlsxReview!.sheets,
@@ -121,9 +122,11 @@ export function withDossierSources(bank:AnalysisResult, rows:SourceRow[]):Analys
   if(financial.some(s=>s.companyInn!==bank.companyInn||s.source.companyInn!==bank.companyInn))throw Error('SOURCE_COMPANY_MISMATCH');
   const bki=rows.flatMap(r=>r.payload.bki?.affectsCompanyDebt?[{report:r.payload.bki,source:r.payload.envelope}]:[]);
   const documents=rows.flatMap(row=>verifiedCreditDocument(row,bank.companyInn)??[]);
-  if(!financial.length&&!bki.length&&!documents.length&&!ledger.length&&!xlsxInputs.length&&!account51Inputs.length&&!account51Cards.length)return bank;
+  if(!financial.length&&!bki.length&&!documents.length&&!ledger.length&&!xlsxInputs.length&&!account51Inputs.length&&!account51Cards.length&&!xlsxSupersededByTxt)return bank;
 
-  let base:AnalysisResult=bank;
+  let base:AnalysisResult=xlsxSupersededByTxt
+    ? {...bank, warnings:[...new Set([...(bank.warnings??[]), 'BANK_XLSX_SUPERSEDED_BY_TXT'])]}
+    : bank;
   const adaptedInputs=xlsxInputs.length?xlsxInputs:account51Inputs;
   if(adaptedInputs.length){
     const isAccount51Fallback=!xlsxInputs.length;

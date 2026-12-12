@@ -113,7 +113,7 @@ export function autoFinancialFromReview(source:PrivateSource,inn:string){
   if(n!==null)rawLines[code]=n;
  }
  if(!Object.keys(rawLines).length)return;
- const warnings=[...new Set([...(source.envelope.warnings??[]),...(defaultScaleUsed?['BFO_DEFAULT_SCALE_THOUSANDS']:[])])];
+ const warnings=[...new Set([...(source.envelope.warnings??[]),...(defaultScaleUsed?['BFO_DEFAULT_SCALE_THOUSANDS','FINANCIAL_SCALE_UNCONFIRMED']:[])])];
  const envelope={
   ...source.envelope,
   sourceType:period.kind==='ANNUAL'?'BFO' as const:'QUARTERLY' as const,
@@ -123,6 +123,14 @@ export function autoFinancialFromReview(source:PrivateSource,inn:string){
   parserVersion:source.ocr?'PRESCORE-BFO-OCR-AUTO-1':(source.review?.version||'PRESCORE-BFO-PDF-AUTO-1'),
   warnings,
  };
- return normalizeSnapshot({source:envelope,period,scale,rawLines,accountingStandard:'RAS'});
+ const snapshot=normalizeSnapshot({source:envelope,period,scale,rawLines,accountingStandard:'RAS'});
+ return {
+  ...snapshot,
+  quality:{
+   ...snapshot.quality,
+   warnings:[...new Set([...snapshot.quality.warnings,...(defaultScaleUsed?['FINANCIAL_SCALE_UNCONFIRMED']:[])])],
+  },
+  scaleConfidence:defaultScaleUsed?'ASSUMED' as const:'CONFIRMED' as const,
+ };
 }
 

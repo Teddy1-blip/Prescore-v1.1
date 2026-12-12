@@ -26,16 +26,33 @@ export function adaptOneCDocument(document: OneCRecord, context: OneCAdapterCont
   // posting date must not move this account's cash to a different day/month.
   const creditDate = field(document, "ДатаПоступило");
   const debitDate = field(document, "ДатаСписано");
-  const postingSide = creditDate && !debitDate ? "IN"
+  const payerInn = normalizeInnValue(field(document, "ПлательщикИНН", "ИННПлательщика")).value;
+  const recipientInn = normalizeInnValue(field(document, "ПолучательИНН", "ИННПолучателя")).value;
+  const payerAccount = normalizeAccountValue(field(document, "ПлательщикСчет", "СчетПлательщика")).value;
+  const recipientAccount = normalizeAccountValue(field(document, "ПолучательСчет", "СчетПолучателя")).value;
+  const companyInn = normalizeInnValue(context.companyInn).value;
+  let postingSide: "IN" | "OUT" | undefined = creditDate && !debitDate ? "IN"
     : debitDate && !creditDate ? "OUT" : undefined;
+  if (!postingSide && creditDate && debitDate) {
+    const payerIsOwnAccount = Boolean(payerAccount && companyAccounts.has(payerAccount));
+    const recipientIsOwnAccount = Boolean(recipientAccount && companyAccounts.has(recipientAccount));
+    if (recipientIsOwnAccount && !payerIsOwnAccount) postingSide = "IN";
+    else if (payerIsOwnAccount && !recipientIsOwnAccount) postingSide = "OUT";
+    else if (!payerIsOwnAccount && !recipientIsOwnAccount && companyInn) {
+      const payerIsOwnInn = payerInn === companyInn;
+      const recipientIsOwnInn = recipientInn === companyInn;
+      if (recipientIsOwnInn && !payerIsOwnInn) postingSide = "IN";
+      else if (payerIsOwnInn && !recipientIsOwnInn) postingSide = "OUT";
+    }
+  }
   const { direction } = determineDirection({
     postingSide,
-    companyInn: normalizeInnValue(context.companyInn).value,
+    companyInn,
     companyAccounts,
-    payerInn: normalizeInnValue(field(document, "ПлательщикИНН", "ИННПлательщика")).value,
-    recipientInn: normalizeInnValue(field(document, "ПолучательИНН", "ИННПолучателя")).value,
-    payerAccount: normalizeAccountValue(field(document, "ПлательщикСчет", "СчетПлательщика")).value,
-    recipientAccount: normalizeAccountValue(field(document, "ПолучательСчет", "СчетПолучателя")).value,
+    payerInn,
+    recipientInn,
+    payerAccount,
+    recipientAccount,
   });
   const documentDate = field(document, "Дата") || null;
   const postingDate = direction === "IN" ? field(document, "ДатаПоступило")

@@ -4,7 +4,7 @@ import { financialMetadata, columnPeriod } from './financial-metadata.ts';
 import type { PdfCell } from './financial-layout.ts';
 import { capture, field, issue, numeric, plain, type Input, type Line } from './fields.ts';
 // Additional printed RAS line codes supported only by the extraction contract.
-const codes = new Set<string>([...Object.values(BALANCE_CODES), ...Object.values(INCOME_CODES), '1120', '1130', '1140', '1160', '1170', '1180', '1190', '1220', '1310', '1320', '1340', '1350', '1360', '1420', '1430', '1450', '1530', '1540', '2310', '2411', '2412', '2421', '2430', '2450', '2460', '2500', '2510', '2520', '2530']);
+const codes = new Set<string>([...Object.values(BALANCE_CODES), ...Object.values(INCOME_CODES), '1120', '1130', '1140', '1160', '1170', '1180', '1190', '1220', '1310', '1320', '1340', '1350', '1360', '1420', '1430', '1450', '1530', '1540', '2310', '2411', '2412', '2421', '2430', '2450', '2460', '2500', '2510', '2520', '2530', '3600']);
 function cell(input: Input, line: Line, c: PdfCell | undefined) {
   if (!c || !c.uncertain && (!c.raw.trim() || /^[-—–]$/.test(c.raw.trim()) || /^\(\s*[-—–]?\s*\)$/.test(c.raw.trim()))) return {
     ...field<number>(input.id),
@@ -32,11 +32,11 @@ export function financialStatement(input: Input) {
   for (const line of input.lines) {
     const delimiter = line.text.includes('|') ? '|' : line.text.includes('\t') ? '\t' : null;
     if (!delimiter) {
-      if (!line.pdf && /(?:^|\s)[12]\d{3}(?:\s|$)/.test(line.text) && /\s{2,}\d/.test(line.text)) issue(input, 'REVIEW', 'UNBOUND_ROW_COLUMNS', line.page);
+      if (!line.pdf && /(?:^|\s)(?:[12]\d{3}|3600)(?:\s|$)/.test(line.text) && /\s{2,}\d/.test(line.text)) issue(input, 'REVIEW', 'UNBOUND_ROW_COLUMNS', line.page);
       continue;
     }
     const cols = line.text.split(delimiter).map(s => s.trim());
-    const idx = cols.findIndex(s => /^[12]\d{3}$/.test(s));
+    const idx = cols.findIndex(s => /^(?:[12]\d{3}|3600)$/.test(s));
     if (idx < 0 || idx > 2 || idx === cols.length - 1) continue;
     const heading=cols.slice(0,idx).some(s=>/^(?:код(?: строки)?|line code|страница|номер формы|page|form number)$/i.test(s));
     if (heading || /^20[0-9]{2}$/.test(cols[idx])) continue;
