@@ -4,8 +4,6 @@ import {safeErrorText} from '../../../lib/release/security';
 import {parseFinancingRequest} from "../../../lib/workspace/financing-request";
 import {getRuntime} from "../../../lib/platform/runtime";
 import { analysisForStorage, type AnalysisResult } from "../../../lib/prescore";
-import { compareCreditPortfolio, type CreditHistoryReport } from "../../../lib/credit-history";
-import type { QuarterlyFinancialReport } from "../../../lib/quarterly-report";
 import { applyAnalysisControls, readControlState } from "../../../lib/admin-controls";
 import { readableAnalysis, requireApiUser, resolveWorkspaceOwner, unauthorized } from "../api-auth";
 import { analysisView, resolveAnalysisTier } from "../../../lib/entitlements";
@@ -212,7 +210,7 @@ export async function POST(request: Request) {
   try {
     const db = await getDatabase();
     await ensureSchema(db);
-    const body = await request.json() as { type?: string; analysis?: AnalysisPayload & Record<string, unknown>; deal?: Record<string, unknown>; analysisId?: string; companyName?: string; companyInn?: string; agentCode?: string; consentAt?: string; creditHistory?: CreditHistoryReport; quarterlyReport?: QuarterlyFinancialReport; requestId?: string; financingRequest?: unknown; applications?: Array<{ bank?: string; product?: string; amount?: number }> };
+    const body = await request.json() as { type?: string; analysis?: AnalysisPayload & Record<string, unknown>; deal?: Record<string, unknown>; analysisId?: string; companyName?: string; companyInn?: string; agentCode?: string; consentAt?: string; requestId?: string; financingRequest?: unknown; applications?: Array<{ bank?: string; product?: string; amount?: number }> };
     if(body.type==='broker-authorization'){
       const result=await authorizeBroker(request,db,user,body as Record<string,unknown>);
       return Response.json(result,{status:result.status});
@@ -222,33 +220,6 @@ export async function POST(request: Request) {
     }
     if (structuredAttachmentIsUntrusted(body)) {
       return Response.json({ error: "Готовые значения БКИ и квартальной отчётности не принимаются. Передайте исходный файл в /api/source-documents для серверной проверки." }, { status: 409 });
-    }
-    if ((body.type === "credit-history" || body.type === "quarterly-report") && body.analysisId) {
-      const rows = await db.batch([db.prepare("SELECT payload, owner_email AS ownerEmail FROM analyses WHERE archive_state = 'ACTIVE' AND id = ? LIMIT 1").bind(body.analysisId)]);
-      const row = (rows[0]?.results as Array<{ payload?: string; ownerEmail?: string }>)[0];
-      if (!row?.payload || (row.ownerEmail !== user.email && !user.isAdmin)) return Response.json({ error: "Анализ не найден в вашем кабинете" }, { status: 404 });
-      const analysis = safeJson(row.payload) as AnalysisResult | null;
-      if (!analysis) return Response.json({ error: "Сохранённый анализ повреждён" }, { status: 409 });
-      let updated: AnalysisResult;
-      if (body.type === "credit-history" && body.creditHistory) {
-        const report = body.creditHistory;
-        if (report.subjectType === "Юридическое лицо" && report.subjectInn && report.subjectInn !== analysis.companyInn) return Response.json({ error: "ИНН корпоративного БКИ не совпадает с компанией" }, { status: 400 });
-        if (report.subjectType === "Физическое лицо" && (!report.relationshipToCompany || report.relationshipToCompany === "Не указано")) return Response.json({ error: "Укажите роль субъекта БКИ" }, { status: 400 });
-        const affectsCompanyDebt = report.subjectType === "Юридическое лицо" || (report.relationshipToCompany === "ИП-заёмщик" && analysis.companyInn.length === 12 && report.subjectInn === analysis.companyInn);
-        const normalizedReport = { ...report, affectsCompanyDebt };
-        const calculated = compareCreditPortfolio({ report: normalizedReport, avgMonthlyInflow: analysis.metrics.avgMonthlyInflow, statementMonthlyDebtPayment: analysis.metrics.currentMonthlyDebtPayment, baseMonthlyPaymentCapacity: analysis.metrics.baseMonthlyPaymentCapacity, estimatedLimitMax: analysis.metrics.estimatedLimitMax, limitConfidence: analysis.metrics.limitConfidence });
-        updated = { ...analysis, creditHistory: normalizedReport, creditPortfolioComparison: calculated.comparison, creditHistoryInsights: calculated.insights };
-      } else if (body.type === "quarterly-report" && body.quarterlyReport) {
-        if (body.quarterlyReport.companyInn && body.quarterlyReport.companyInn !== analysis.companyInn) return Response.json({ error: "ИНН квартальной отчётности не совпадает с компанией" }, { status: 400 });
-        updated = { ...analysis, quarterlyReport: body.quarterlyReport };
-      } else return Response.json({ error: "Не передан структурированный результат" }, { status: 400 });
-      const stored = analysisForStorage(updated);
-      if (!await updateActiveAnalysis(db, body.analysisId, row.ownerEmail, row.payload, JSON.stringify(stored))) {
-        return Response.json({error: "Анализ изменился. Обновите страницу и повторите сохранение."}, {status: 409});
-      }
-      const controls = await readControlState(db);
-      const tier = await resolveAnalysisTier(db, { analysisId: stored.id, userEmail: row.ownerEmail || user.email, companyInn: stored.companyInn, privileged: user.isAdmin });
-      return Response.json({ analysis: analysisView(applyAnalysisControls(stored, controls), tier) });
     }
     if(body.type==='financing-request'&&body.analysisId){
       const row=await db.prepare("SELECT payload, owner_email AS ownerEmail FROM analyses WHERE archive_state = 'ACTIVE' AND id = ? LIMIT 1").bind(body.analysisId).first<{payload:string;ownerEmail:string}>();

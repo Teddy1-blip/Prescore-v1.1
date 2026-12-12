@@ -191,7 +191,3 @@ export function analysisView(result: AnalysisResult, tier: AnalysisTier) {
     warnings: result.warnings,
   };
 }
-
-export function isFullTier(tier: AnalysisTier) {
-  return tier === "FULL";
-}

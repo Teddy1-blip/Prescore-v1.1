@@ -176,15 +176,3 @@ export function applyAnalysisControls<T extends AnalysisResult>(analysis: T, sta
     productFits: analysis.productFits.filter((item) => !state.disabled.has(productControlKey(item.product))),
   };
 }
-
-export function metricEnabled(metric: string, state: ControlState) {
-  return !state.disabled.has(metricControlKey(metric));
-}
-
-export function filterOfferProducts<T extends { bank: string; products: string[]; recommendedProduct: string }>(route: T, state: ControlState): T | null {
-  if (state.disabled.has(bankControlKey(route.bank))) return null;
-  const products = route.products.filter((product) => !state.disabled.has(productControlKey(product)));
-  if (!products.length) return null;
-  const recommendedProduct = products.includes(route.recommendedProduct) ? route.recommendedProduct : products[0];
-  return { ...route, products, recommendedProduct };
-}

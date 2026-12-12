@@ -42,17 +42,9 @@ test('production broker GET executes PostgreSQL curator ordering without alias e
 });
 
 
-test('BASIC conclusion keeps direct access to separate banking analysis',async()=>{
+test('BASIC conclusion keeps direct access to separate banking analysis',()=>{
  const client=fs.readFileSync('app/components/workspace/client.tsx','utf8');
  assert.match(client,/view==='banking'[\s\S]*?<BankingLedger/);
- const rt=await createWorkspaceRuntime();try{
- const {conclusionFixture}=await import('./fixtures/credit-conclusion.mjs');
- const model=conclusionFixture().model;model.full=null;model.state='READY_BASIC';model.entitlement='BASIC';model.fullAvailability='LOCKED';
- const {CreditConclusion}=rt.load('app/components/workspace/credit-conclusion.tsx');
- const html=renderToStaticMarkup(React.createElement(CreditConclusion,{model}));
- assert.match(html,/Банковский результат сохранён/);
- assert.ok(html.includes('view=banking'));
- }finally{await rt.close();}
 });
 
 

@@ -6,7 +6,6 @@ import {
   bankControlKey,
   controlDefinitions,
   factorTitleControlKey,
-  filterOfferProducts,
   productControlKey,
   recommendationControlKey,
 } from "../lib/admin-controls.ts";
@@ -37,8 +36,6 @@ test("disabled factors, recommendations, banks and products are removed from cus
   assert.deepEqual(filtered.factors.map((item) => item.title), ["Короткая история"]);
   assert.deepEqual(filtered.recommendations.map((item) => item.product), ["Концентрация покупателей"]);
   assert.deepEqual(filtered.productFits.map((item) => item.product), ["Факторинг"]);
-  assert.equal(filterOfferProducts({ bank: "Тест Банк", products: ["КИК"], recommendedProduct: "КИК" }, state), null);
-  assert.deepEqual(filterOfferProducts({ bank: "Другой Банк", products: ["Овердрафт", "КИК"], recommendedProduct: "Овердрафт" }, state), { bank: "Другой Банк", products: ["КИК"], recommendedProduct: "КИК" });
 });
 
 test("every header-authenticated page is forced dynamic", async () => {
