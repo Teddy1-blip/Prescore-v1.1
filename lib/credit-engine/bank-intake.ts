@@ -11,6 +11,7 @@ import { buildAnalysisIntegrity, sourceReference } from "./source-foundation.ts"
 import {
   TRANSACTION_NORMALIZATION_VERSION,
   type CanonicalTransaction,
+  type NormalizationSummary,
 } from "./contracts/transactions.ts";
 import { adaptOneCDocument } from "./normalization/one-c-parser-adapter.ts";
 import { normalizeTransaction } from "./normalization/transaction-normalizer.ts";

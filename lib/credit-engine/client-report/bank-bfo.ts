@@ -1,4 +1,4 @@
-import type { CrossSourceReconciliationV1, ReconciliationFact } from "../contracts/reconciliation.ts";
+import type { CrossSourceReconciliationV1, ReconciliationFact, ReconciliationFinding } from "../contracts/reconciliation.ts";
 import type { BankBfoComparison, BankBfoEvidence as Evidence } from "../contracts/source-detail.ts";
 export type { BankBfoComparison };
 
