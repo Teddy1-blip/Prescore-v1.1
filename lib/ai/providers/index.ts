@@ -15,8 +15,11 @@ export interface AIProvider {
 export function minimizeQuestion(value: string) {
  return value.replace(/[\w.+-]+@[\w.-]+\.[A-Za-zА-Яа-я]{2,}/g, '[email удалён]')
   .replace(/\b\d{20}\b/g, '[счёт удалён]')
-  .replace(/\b\d{10,12}\b/g, '[идентификатор удалён]')
-  .replace(/(?:\+7|8)[\s()-]*\d(?:[\s()-]*\d){9}/g, '[телефон удалён]');
+  .replace(/\b(?:\d{4}[\s-]?){3}\d{4}\b/g, '[карта удалена]')
+  .replace(/\b\d{3}-\d{3}-\d{3}[\s-]\d{2}\b/g, '[снилс удалён]')
+  .replace(/(?:\+7|8)[\s()-]*\d(?:[\s()-]*\d){9}/g, '[телефон удалён]')
+  .replace(/("(?:inn|companyInn|counterpartyInn|subjectInn|ogrn|kpp)"\s*:\s*")\d{9,15}(")/gi, '$1[идентификатор удалён]$2')
+  .replace(/(?:^|[^\p{L}\d])((?:ИНН|inn|КПП|ОГРН|СНИЛС)\s*[:№#-]?\s*)\d{9,15}\b/giu, (m) => m.replace(/\d{9,15}/, '[идентификатор удалён]'));
 }
 
 export class DeepSeekProvider implements AIProvider {

@@ -59,7 +59,7 @@ export function buildTransactionSignals(tx: CanonicalTransaction): TransactionSi
   add("SUBSIDY", /субсид|грант|бюджетн[а-яa-z]*\s+финансирован|господдержк/.test(purpose));
   add("INSURANCE_PAYOUT", /страхов[а-яa-z]*\s+(выплат|возмещен)|выплат.*страхов/.test(purpose));
 
-  add("PAYROLL", /заработн[а-яa-z]*\s+плат|зарплат|зарплатн[а-яa-z]*\s+реестр|аванс.*сотрудник/.test(purpose));
+  add("PAYROLL", /заработн[а-яa-z]*\s+плат|зарплат|зарплатн[а-яa-z]*\s+реестр|реестр[а-я]*\s+(?:на\s+)?выплат[а-я]*\s+заработн|аванс.*(?:сотрудник|з\/?п|заработн)|(?:^|[^а-я])(?:з\/п|отпускн(?:ые|ых)|больничн(?:ый|ые|ых|ого)|пособи[ея]\s+по\s+временн[а-я]*\s+нетрудоспособн|компенсаци[яи]\s+(?:при\s+увольнен|за\s+неиспользованн[а-я]*\s+отпуск|по\s+тк\s*рф))(?:$|[^а-я])/.test(purpose));
   add("EMPLOYEE_REIMBURSEMENT", /под\s*отчет|возмещен[а-яa-z]*\s+расход.*сотрудник|авансов[а-яa-z]*\s+отчет/.test(purpose));
   add("INDIVIDUAL_BUSINESS", /\bгпх\b|гражданско.?правов|самозанят|услуг.*физическ|подряд.*физическ|возмещен.*подтвержденн.*расход/.test(purpose));
 
@@ -81,7 +81,10 @@ export function buildTransactionSignals(tx: CanonicalTransaction): TransactionSi
   add("NEGATIVE_OPERATING", flags.has("LOAN_WORD") || flags.has("FACTORING") || flags.has("LEASING") || flags.has("REFUND") || flags.has("TAX") || flags.has("ASSET"));
 
   const isFinancialInstitution = /(банк|кредитн[а-яa-z]*\s+организац|мфо|микрофинанс|фактор|лизинг)/.test(counterparty);
-  const isIndividualCounterparty = tx.counterparty.innNormalized?.length === 12 || /(физическ[а-яa-z]*\s+лиц|самозанят|гражданин)/.test(counterparty);
+  const counterpartyAccount = (tx.direction === "OUT" ? tx.rawValues?.recipientAccount : tx.rawValues?.payerAccount) ?? "";
+  const isSoleProprietor = /^40802/.test(counterpartyAccount) || /(?:^|[\s"«(])(?:ип|индивидуальн[а-я]*\s+предпринимател[ьяею]?)(?:$|[\s"».,)])/i.test(counterparty);
+  const isPersonalAccount = /^(?:40817|423|40820)/.test(counterpartyAccount);
+  const isIndividualCounterparty = !isSoleProprietor && (isPersonalAccount || tx.counterparty.innNormalized?.length === 12 || /(физическ[а-яa-z]*\s+лиц|самозанят|гражданин)/.test(counterparty));
   const principalAmount = extractComponentAmount(purpose, /(?:основн(?:ого|ой)?\s+долг|погашени[ея]\s+кредита)\s*[:—-]?\s*([\d][\d\s.,]*?)(?=\s*(?:руб|₽|,?\s*процент|$))/);
   const interestAmount = extractComponentAmount(purpose, /процент(?:ы|ов)?\s*[:—-]?\s*([\d][\d\s.,]*?)(?=\s*(?:руб|₽|$))/);
 

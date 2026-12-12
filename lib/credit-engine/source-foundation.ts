@@ -187,9 +187,9 @@ export function buildDataIntegritySummary(
   const completeness = knownFieldsRate === null && coverageRate === null
     ? null
     : clamp((((knownFieldsRate ?? 0) * 0.65) + ((coverageRate ?? 0) * 0.35)) * 100);
-  const confidence = completeness === null
+  const confidence = completeness === null || unknownClassificationRate === null
     ? null
-    : clamp(completeness * (1 - (unknownClassificationRate ?? 0) * 0.35));
+    : clamp(completeness * (1 - unknownClassificationRate * 0.35));
   const warnings = [...sourceWarnings];
   if (partialMonths) warnings.push(`Неполных календарных месяцев: ${partialMonths}.`);
   if (missingMonths) warnings.push(`Полностью отсутствующих месяцев: ${missingMonths}.`);

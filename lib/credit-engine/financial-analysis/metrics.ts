@@ -21,6 +21,52 @@ export function analyzeFinancialPeriod(s: FinancialStatementSnapshot, opening?: 
     };
   }
   Object.assign(groups, amounts);
+  const numVal = (k: string): number | null => {
+    const m = groups[k];
+    return m && m.status !== "UNKNOWN" && m.status !== "NOT_APPLICABLE" && typeof m.value === "number" && Number.isFinite(m.value) ? m.value : null;
+  };
+  const isMissingField = (k: string) => numVal(k) === null;
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.01);
+  const setInferredZero = (k: string, reason: string) => {
+    const existing = groups[k];
+    if (!existing) return;
+    const next: FinancialMetricResult = {
+      ...existing,
+      value: 0,
+      status: "PARTIAL",
+      confidence: weakest(quality.confidence, "MEDIUM"),
+      warnings: [...new Set([...existing.warnings, "OPTIONAL_LINE_ZERO_IN_RECONCILED_SECTION", reason])],
+    };
+    groups[k] = next;
+    amounts[k] = next;
+  };
+  // Prevent domino cascade when an optional detail line is omitted because its balance is 0,
+  // strictly verified against the reconciled section total (1200, 1400, 1500, 1700).
+  const currentAssets = numVal("CURRENT_ASSETS");
+  if (isMissingField("SHORT_TERM_FIN_INVESTMENTS") && currentAssets !== null) {
+    const presentParts = ["INVENTORIES", "INPUT_VAT", "RECEIVABLES", "CASH", "OTHER_CURRENT_ASSETS"].map(numVal);
+    if (numVal("RECEIVABLES") !== null && numVal("CASH") !== null) {
+      const partSum = presentParts.reduce<number>((acc, v) => acc + (v ?? 0), 0);
+      if (near(partSum, currentAssets)) setInferredZero("SHORT_TERM_FIN_INVESTMENTS", "SECTION_1200_RECONCILED");
+    }
+  }
+  const balanceTotal = numVal("BALANCE_TOTAL") ?? numVal("ASSETS_TOTAL");
+  const equityVal = numVal("EQUITY");
+  const stLiab = numVal("SHORT_TERM_LIABILITIES");
+  if (isMissingField("LONG_TERM_LIABILITIES") && balanceTotal !== null && equityVal !== null && stLiab !== null && near(equityVal + stLiab, balanceTotal)) {
+    setInferredZero("LONG_TERM_LIABILITIES", "SECTION_1700_RECONCILED");
+  }
+  const ltLiab = numVal("LONG_TERM_LIABILITIES");
+  if (isMissingField("LONG_TERM_BORROWINGS") && ltLiab !== null && near(ltLiab, 0)) {
+    setInferredZero("LONG_TERM_BORROWINGS", "SECTION_1400_ZERO");
+  }
+  if (isMissingField("SHORT_TERM_BORROWINGS") && stLiab !== null) {
+    const payablesVal = numVal("PAYABLES");
+    const otherSt = numVal("OTHER_SHORT_TERM_LIABILITIES") ?? 0;
+    if (near(stLiab, 0) || (payablesVal !== null && near(payablesVal + otherSt, stLiab))) {
+      setInferredZero("SHORT_TERM_BORROWINGS", "SECTION_1500_RECONCILED");
+    }
+  }
   function calculate(code: string, key: string, dependencies: string[], formula: (values: number[]) => number, basis: string, options: {
     unit?: FinancialMetricResult["unit"]; denominator?: number; nonPositiveEquity?: boolean; warning?: string;
     status?: FinancialValueStatus; unavailable?: string; extraWarnings?: string[]; expression?: boolean;

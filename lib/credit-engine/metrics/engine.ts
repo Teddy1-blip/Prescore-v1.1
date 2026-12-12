@@ -58,7 +58,8 @@ const ALL_NON_OPERATING_INFLOW: EconomicCategory[] = [
 
 const round = (value: number, digits = 4) => {
   const scale = 10 ** digits;
-  return Math.round((value + Number.EPSILON) * scale) / scale;
+  const rounded = Math.round((value + Number.EPSILON) * scale) / scale;
+  return Object.is(rounded, -0) ? 0 : rounded;
 };
 
 function emptyBreakdown(): MetricConfidenceBreakdown {

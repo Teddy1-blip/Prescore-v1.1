@@ -11,7 +11,7 @@ import { readableAnalysis, requireApiUser, resolveWorkspaceOwner } from "../api-
 
 import {cashEvidence} from "../../../lib/workspace/cash-evidence.ts";
 import {isCashSeries} from "../../../lib/workspace/cash-series.ts";
-import {compareDecisionRevisions,listDecisionRevisions,persistDecisionRevision,readDecisionRevision,type DecisionRevisionDatabase} from "../../../lib/credit-engine/production/decision-history.ts";
+import {compareDecisionRevisions,listDecisionRevisions,persistDecisionRevision,readCachedDecisionRevision,readDecisionRevision,type DecisionRevisionDatabase} from "../../../lib/credit-engine/production/decision-history.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +48,7 @@ export async function GET(request: Request) {
       };
     };
 
+    let inMemoryAccess: { row: { payload: string; companyInn: string; ownerEmail: string }; access: "owner" | "admin" } | null = null;
     if (!analysisId && dossierId) {
       const { ownerEmail } = resolveWorkspaceOwner(request, user);
       const pool = runtime.DB.pool;
@@ -77,16 +78,26 @@ export async function GET(request: Request) {
           createdAt: now,
         });
         const next = withDossierSources(anchor, allRows);
-        await db.prepare(`INSERT INTO analyses (id, company_name, company_inn, file_name, period_from, period_to, score, grade, readiness, payload, owner_email, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(next.id, next.companyName, next.companyInn, next.fileName, next.periodFrom, next.periodTo, next.score, next.grade, next.readiness, JSON.stringify(next), ownerEmail, next.createdAt).run();
         analysisId = next.id;
+        inMemoryAccess = {
+          row: { payload: JSON.stringify(next), companyInn: next.companyInn, ownerEmail },
+          access: user.isAdmin && ownerEmail !== user.email ? "admin" : "owner",
+        };
       }
     }
 
     let ownerRead=false;
+    const historyDb = db as unknown as DecisionRevisionDatabase;
     const dependencies: WorkspaceServiceDependencies = {
-      readAccess: async (id) => {const access=await readableAnalysis(db, id, user, user.isAdmin && new URL(request.url).pathname === '/api/admin' && new URL(request.url).searchParams.get('archive') === 'archived');ownerRead=access?.access==='owner';return access;},
+      readAccess: async (id) => {
+        if (inMemoryAccess && id === analysisId) {
+          ownerRead = inMemoryAccess.access === "owner";
+          return inMemoryAccess;
+        }
+        const access=await readableAnalysis(db, id, user, user.isAdmin && new URL(request.url).pathname === '/api/admin' && new URL(request.url).searchParams.get('archive') === 'archived');
+        ownerRead=access?.access==='owner';
+        return access;
+      },
       readPortfolioReceipts: portfolioReceiptReader(runtime.DB.pool),
       readTier: (id, access) => resolveAnalysisTier(db, {
         analysisId: id,
@@ -106,7 +117,8 @@ export async function GET(request: Request) {
         try { return cachedProfile(row.payload,inn); } catch { return undefined; }
       },
       readOperations: (id, access) => readWorkspaceOperations(db, id, access.row.companyInn, user),
-      recordDecision: ({canonical,report,access,banking}) => persistDecisionRevision(db as unknown as DecisionRevisionDatabase,{canonical,report,access,banking}).then(()=>undefined),
+      readCachedDecision: inMemoryAccess ? undefined : (query) => readCachedDecisionRevision(historyDb, query),
+      recordDecision: inMemoryAccess ? undefined : ({canonical,report,access,banking,cache,cacheInputFingerprint}) => persistDecisionRevision(historyDb,{canonical,report,access,banking,cache,cacheInputFingerprint}).then(()=>undefined),
     };
     if (params.get("projection") === "decision-history" || params.get("projection") === "decision-revision" || params.get("projection") === "decision-diff") {
       const access=await dependencies.readAccess(analysisId);

@@ -86,10 +86,14 @@ export function buildSanitizedCreditContext(question: string, model: WorkspaceMo
     let value = String(s ?? "");
     for (const id of identities) value = value.split(id).join("[скрыто]");
     // Free-text evidence may contain identifiers. Policy derivations are never useful provider inputs.
-    if (/threshold|policy|calculationBasis|формул|порог|вес(?:а|ов| коэффициент)|penalty|коэффициент.*\d/i.test(value)) return "Подробности внутренней методики не передаются.";
+    if (/threshold|policy|calculationBasis|формул|порог|вес(?:а|ов| коэффициент)|penalty/i.test(value)) return "Подробности внутренней методики не передаются.";
     return value.replace(/[\w.+-]+@[\w.-]+\.[A-Za-zА-Яа-я]{2,}/g, "[email скрыт]")
       .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/gi, "[ID скрыт]")
-      .replace(/\b\d{9,}\b/g, "[реквизиты скрыты]")
+      .replace(/\b\d{20}\b/g, "[счёт скрыт]")
+      .replace(/\b(?:\d{4}[\s-]?){3}\d{4}\b/g, "[карта скрыта]")
+      .replace(/(?:\+7|8)[\s()-]*\d(?:[\s()-]*\d){9}/g, "[телефон скрыт]")
+      .replace(/\b\d{3}-\d{3}-\d{3}[\s-]\d{2}\b/g, "[снилс скрыт]")
+      .replace(/(?:^|[^\p{L}\d])(ИНН|КПП|ОГРН|СНИЛС)\s*[:№#-]?\s*\d{9,15}\b/giu, (m) => m.replace(/\d{9,15}/, "[реквизиты скрыты]"))
       .replace(/\b(?:explanation-claim|source|claim|evidence|obligation|analysis|recommendation|plan-item|risk-finding):[^\s,;]+/gi, "[ссылка]")
       .slice(0, 1400);
   };

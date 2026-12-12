@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {dossierPortfolioLabel} from '../credit-engine/explainability/receipts.ts';
 import {restorePortfolioReceipts,type ReadPortfolioReceipts} from './portfolio-receipts.ts';
 import {projectPrintBanking, type PrintBankingV1} from "./print-banking.ts";
@@ -8,10 +9,12 @@ import type { AnalysisResult } from "../prescore.ts";
 import type { CompanyProfileData } from "../company-profile.ts";
 import { normalizeTier, type AnalysisTier } from "../entitlements.ts";
 import type { ClientReportModelV1 } from "../credit-engine/contracts/client-report.ts";
-import { buildCanonicalCreditAnalysis, CanonicalUnavailable } from "../credit-engine/production/orchestrator.ts";
+import { buildCanonicalCreditAnalysis, CANONICAL_WIRING_VERSION, CanonicalUnavailable } from "../credit-engine/production/orchestrator.ts";
 import { publicCanonicalModel } from "../credit-engine/production/public-model.ts";
 import { DEBT_CAPACITY_POLICY } from "../credit-engine/debt-capacity/policy.ts";
 import type { ReportAccess } from "../credit-engine/production/report-service.ts";
+import type { CachedDecisionRevisionV1 } from "../credit-engine/production/decision-history.ts";
+import { stable } from "../credit-engine/shared/common.ts";
 import { projectWorkspaceBasic, WORKSPACE_MODEL_V1, type WorkspaceAccessRoleV1, type WorkspaceModelV1, type WorkspaceOperationalInput } from "./model.ts";
 
 export type WorkspaceServiceDependencies = {
@@ -20,7 +23,8 @@ export type WorkspaceServiceDependencies = {
   readTier: (analysisId: string, access: ReportAccess) => Promise<AnalysisTier>;
   readProfile: (companyInn: string) => Promise<CompanyProfileData | {profile?:CompanyProfileData; state:import("../external/checko-cache.ts").CheckoState} | undefined>;
   readOperations: (analysisId: string, access: ReportAccess) => Promise<WorkspaceOperationalInput>;
-  recordDecision?: (input:{canonical:ReturnType<typeof buildCanonicalCreditAnalysis>;report:ClientReportModelV1;access:ReportAccess;banking:PrintBankingV1|null}) => Promise<void>;
+  readCachedDecision?: (query: { analysisId: string; inputFingerprint: string; engineVersion: string }) => Promise<CachedDecisionRevisionV1 | null>;
+  recordDecision?: (input:{canonical:ReturnType<typeof buildCanonicalCreditAnalysis>;report:ClientReportModelV1;access:ReportAccess;banking:PrintBankingV1|null;cache?:Omit<CachedDecisionRevisionV1,"model">;cacheInputFingerprint?:string}) => Promise<void>;
 };
 
 function accessRole(access: ReportAccess["access"]): WorkspaceAccessRoleV1 {
@@ -132,49 +136,108 @@ export async function loadWorkspaceModelV1(analysisId: string, dependencies: Wor
     if(dependencies.readPortfolioReceipts && access.row.ownerEmail){
       analysis=await restorePortfolioReceipts(analysis,access.row.ownerEmail,dependencies.readPortfolioReceipts);
     }
-    const canonical = buildCanonicalCreditAnalysis(savedCanonicalInput(analysis,companyProfile));
+    const canonicalInput = savedCanonicalInput(analysis, companyProfile);
+    const cacheInputFingerprint = "sha256:" + createHash("sha256").update(stable({
+      analysisId,
+      engineVersion: CANONICAL_WIRING_VERSION,
+      analysis: {
+        periodFrom: analysis.periodFrom,
+        periodTo: analysis.periodTo,
+        metricsV2: analysis.metricsV2,
+        sourceManifest: analysis.sourceManifest,
+        financialStatementsV2: analysis.financialStatementsV2,
+        financialAnalysisV2: analysis.financialAnalysisV2,
+        creditHistory: analysis.creditHistory,
+        creditPortfolioV1: analysis.creditPortfolioV1,
+        legalRegistryV1: analysis.legalRegistryV1,
+        financingRequestV1: analysis.financingRequestV1,
+      },
+      companyProfile: companyProfile ? { inn: companyProfile.inn, fetchedAt: companyProfile.fetchedAt, sourceManifest: companyProfile.sourceManifest, financialStatementsV2: companyProfile.financialStatementsV2, externalFacts: companyProfile.externalFacts } : null,
+      financingCase: canonicalInput.financingCase ?? null,
+      scenarios: canonicalInput.scenarios ?? null,
+    })).digest("hex");
+    if (dependencies.readCachedDecision) {
+      const cached = await dependencies.readCachedDecision({
+        analysisId,
+        inputFingerprint: cacheInputFingerprint,
+        engineVersion: CANONICAL_WIRING_VERSION,
+      }).catch(() => null);
+      if (cached) {
+        return {
+          ...base,
+          basic: {
+            ...basic,
+            ...(companyProfile ? { checko: { status: Date.now() - Date.parse(companyProfile.fetchedAt) > 86400000 ? 'STALE' as const : companyProfile.failedMethods?.length ? 'PARTIAL' as const : 'READY' as const, fetchedAt: companyProfile.fetchedAt } } : {}),
+            sources: {
+              ...basic.sources,
+              availability: cached.sourceAvailability.length
+                ? (cached.sourceAvailability as WorkspaceModelV1["basic"]["sources"]["availability"])
+                : basic.sources.availability,
+            },
+          },
+          state: "READY_FULL",
+          fullAvailability: "READY",
+          full: {
+            bankingSources: cached.bankingSources,
+            policyRequirements: { debtCapacityMinFullMonths: DEBT_CAPACITY_POLICY.minimumFullMonthsForNumericCapacity },
+            report: cached.model,
+            canonical: cached.canonical as NonNullable<WorkspaceModelV1["full"]>["canonical"],
+            revisionAvailable: Boolean(access.row.ownerEmail && cached.model.meta.snapshot),
+          },
+        };
+      }
+    }
+    const canonical = buildCanonicalCreditAnalysis(canonicalInput);
     stage = "PUBLIC_MODEL";
     const report: ClientReportModelV1 = publicCanonicalModel(canonical.model, canonical);
+    const sourceAvailability = [...new Map(canonical.sourceObservations.map(source => [source.sourceId, source])).values()].map(source => ({
+      source: source.sourceType==="OTHER" && dossierPortfolioLabel(source.sourceId) ? "PORTFOLIO_INPUT" : source.sourceId.startsWith("client-request-") ? "CLIENT_DECLARATION" :
+        ({ BANK_STATEMENT: "BANK_STATEMENTS", BFO: "FINANCIAL_STATEMENTS", QUARTERLY: "QUARTERLY_REPORT", BKI: "CREDIT_HISTORY" } as Record<string,string>)[source.sourceType] ?? "EXTERNAL_SOURCE",
+      status: source.status, periodFrom: source.periodFrom, periodTo: source.periodTo,
+      // FULL rebuilds this list; retain validated metadata only for the same saved BKI source.
+      ...(source.sourceType === "BKI" ? { reportDate:
+        source.sourceId === analysis.sourceManifest?.bki?.sourceId
+          ? basic.sources.availability.find(item => item.source === "CREDIT_HISTORY")?.reportDate ?? null
+          : null,
+      } : {}),
+    }));
+    const bankingSources = [...new Map(canonical.sourceObservations.filter(source=>source.sourceType==='BANK_STATEMENT').map(source=>[source.sourceId,source])).values()]
+      .map(source=>({sourceId:source.sourceId,periodFrom:source.periodFrom,periodTo:source.periodTo}));
+    const canonicalProjection = {
+      prescoreIndex: canonical.prescoreIndex,
+      financingReadiness: canonical.financingReadiness,
+      creditAssessment: canonical.creditAssessment,
+      debtCapacity: canonical.debtCapacity,
+      productSelection: canonical.productSelection,
+      recommendations: canonical.recommendationSet,
+      actionPlan: canonical.actionPlan,
+      explainability: canonical.explainability,
+      expertise: report.expertise ?? null,
+    };
     const workspace: WorkspaceModelV1 = {
       ...base,
       // Publish the same source set that the canonical calculation actually read,
       // including cached company BFO. The saved bank-only manifest is not enough.
-      basic: { ...basic, ...(companyProfile?{checko:{status:Date.now()-Date.parse(companyProfile.fetchedAt)>86400000?'STALE' as const:companyProfile.failedMethods?.length?'PARTIAL' as const:'READY' as const,fetchedAt:companyProfile.fetchedAt}}:{}), sources: { ...basic.sources, availability:
-        [...new Map(canonical.sourceObservations.map(source => [source.sourceId, source])).values()].map(source => ({
-          source: source.sourceType==="OTHER" && dossierPortfolioLabel(source.sourceId) ? "PORTFOLIO_INPUT" : source.sourceId.startsWith("client-request-") ? "CLIENT_DECLARATION" :
-            ({ BANK_STATEMENT: "BANK_STATEMENTS", BFO: "FINANCIAL_STATEMENTS", QUARTERLY: "QUARTERLY_REPORT", BKI: "CREDIT_HISTORY" } as Record<string,string>)[source.sourceType] ?? "EXTERNAL_SOURCE",
-          status: source.status, periodFrom: source.periodFrom, periodTo: source.periodTo,
-          // FULL rebuilds this list; retain validated metadata only for the same saved BKI source.
-          ...(source.sourceType === "BKI" ? { reportDate:
-            source.sourceId === analysis.sourceManifest?.bki?.sourceId
-              ? basic.sources.availability.find(item => item.source === "CREDIT_HISTORY")?.reportDate ?? null
-              : null,
-          } : {}),
-        }))
-      } },
+      basic: { ...basic, ...(companyProfile?{checko:{status:Date.now()-Date.parse(companyProfile.fetchedAt)>86400000?'STALE' as const:companyProfile.failedMethods?.length?'PARTIAL' as const:'READY' as const,fetchedAt:companyProfile.fetchedAt}}:{}), sources: { ...basic.sources, availability: sourceAvailability } },
       state: "READY_FULL",
       fullAvailability: "READY",
       full: {
-        bankingSources: [...new Map(canonical.sourceObservations.filter(source=>source.sourceType==='BANK_STATEMENT').map(source=>[source.sourceId,source])).values()]
-          .map(source=>({sourceId:source.sourceId,periodFrom:source.periodFrom,periodTo:source.periodTo})),
+        bankingSources,
         policyRequirements: { debtCapacityMinFullMonths: DEBT_CAPACITY_POLICY.minimumFullMonthsForNumericCapacity },
         report,
-        canonical: {
-          prescoreIndex: canonical.prescoreIndex,
-          financingReadiness: canonical.financingReadiness,
-          creditAssessment: canonical.creditAssessment,
-          debtCapacity: canonical.debtCapacity,
-          productSelection: canonical.productSelection,
-          recommendations: canonical.recommendationSet,
-          actionPlan: canonical.actionPlan,
-          explainability: canonical.explainability,
-          expertise: report.expertise ?? null,
-        },
+        canonical: canonicalProjection,
       },
     };
     if (dependencies.recordDecision && workspace.full) {
       try {
-        await dependencies.recordDecision({canonical, report, access, banking:projectPrintBanking(workspace)});
+        await dependencies.recordDecision({
+          canonical,
+          report,
+          access,
+          banking: projectPrintBanking(workspace),
+          cache: { canonical: canonicalProjection, bankingSources, sourceAvailability },
+          cacheInputFingerprint,
+        });
         workspace.full.revisionAvailable = Boolean(access.row.ownerEmail && report.meta.snapshot);
       } catch { console.error("decision_revision_unavailable", {analysisId, snapshotId: report.meta.snapshot?.snapshotId ?? null}); }
     }

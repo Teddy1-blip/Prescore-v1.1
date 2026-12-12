@@ -150,7 +150,14 @@ function changeLabels(canonical:CanonicalCreditAnalysisV1, report:ClientReportMo
   };
 }
 
-export async function persistDecisionRevision(db:DecisionRevisionDatabase,input:{canonical:CanonicalCreditAnalysisV1;report:ClientReportModelV1;access:ReportAccess;banking?:PrintBankingV1|null}) {
+export type CachedDecisionRevisionV1 = {
+  model: ClientReportModelV1;
+  canonical: Record<string, unknown>;
+  bankingSources: Array<{ sourceId: string; periodFrom: string | null; periodTo: string | null }>;
+  sourceAvailability: Array<{ source: string; status: string; periodFrom: string | null; periodTo: string | null; reportDate?: string | null }>;
+};
+
+export async function persistDecisionRevision(db:DecisionRevisionDatabase,input:{canonical:CanonicalCreditAnalysisV1;report:ClientReportModelV1;access:ReportAccess;banking?:PrintBankingV1|null;cache?:Omit<CachedDecisionRevisionV1,"model">;cacheInputFingerprint?:string}) {
   const snapshot=decisionSnapshot(input.canonical);
   if(input.report.meta.snapshot && input.report.meta.snapshot.snapshotId!==snapshot.snapshotId) throw new Error("DECISION_SNAPSHOT_MISMATCH");
   const owner=input.access.row.ownerEmail;
@@ -158,11 +165,38 @@ export async function persistDecisionRevision(db:DecisionRevisionDatabase,input:
   const report=structuredClone(input.report);
   report.meta.snapshot=snapshot;
   const digest=buildDecisionHistoryDigest(input.canonical);
+  const inputFingerprint=input.cacheInputFingerprint??snapshot.inputFingerprint;
   const result=await db.prepare(`INSERT INTO analysis_decision_revisions
     (snapshot_id,analysis_id,owner_email,company_inn,as_of_date,input_fingerprint,engine_version,report_version,public_model,decision_digest)
     VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (snapshot_id) DO NOTHING`)
-    .bind(snapshot.snapshotId,input.canonical.analysisId,owner,input.canonical.creditAssessment.companyInn,snapshot.asOfDate,snapshot.inputFingerprint,snapshot.engineVersion,snapshot.reportVersion,JSON.stringify(report),JSON.stringify({...digest,printBanking:input.banking??null,changeLabels:changeLabels(input.canonical,report)})).run() as {meta?:{changes?:number};changes?:number};
+    .bind(snapshot.snapshotId,input.canonical.analysisId,owner,input.canonical.creditAssessment.companyInn,snapshot.asOfDate,inputFingerprint,snapshot.engineVersion,snapshot.reportVersion,JSON.stringify(report),JSON.stringify({...digest,printBanking:input.banking??null,changeLabels:changeLabels(input.canonical,report),...(input.cache?{cachedWorkspace:input.cache}:{})})).run() as {meta?:{changes?:number};changes?:number};
   return (result.meta?.changes??result.changes??0)>0;
+}
+
+export async function readCachedDecisionRevision(
+  db: DecisionRevisionDatabase,
+  query: { analysisId: string; inputFingerprint: string; engineVersion: string },
+): Promise<CachedDecisionRevisionV1 | null> {
+  try {
+    const row = await db.prepare(`SELECT public_model AS "publicModel", decision_digest AS "decisionDigest"
+      FROM analysis_decision_revisions
+      WHERE analysis_id=? AND input_fingerprint=? AND engine_version=?
+      ORDER BY created_at DESC, snapshot_id DESC LIMIT 1`)
+      .bind(query.analysisId, query.inputFingerprint, query.engineVersion)
+      .first<{ publicModel?: string; decisionDigest?: string }>();
+    if (!row?.publicModel || !row?.decisionDigest) return null;
+    const model = JSON.parse(row.publicModel) as ClientReportModelV1;
+    const digest = JSON.parse(row.decisionDigest) as { cachedWorkspace?: Omit<CachedDecisionRevisionV1, "model"> };
+    if (!model?.meta?.snapshot || !digest?.cachedWorkspace?.canonical) return null;
+    return {
+      model,
+      canonical: digest.cachedWorkspace.canonical,
+      bankingSources: digest.cachedWorkspace.bankingSources ?? [],
+      sourceAvailability: digest.cachedWorkspace.sourceAvailability ?? [],
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function listDecisionRevisions(db:DecisionRevisionDatabase,analysisId:string):Promise<DecisionRevisionSummaryV1[]> {
@@ -180,7 +214,7 @@ export async function readDecisionRevision(db:DecisionRevisionDatabase,analysisI
     .first<{publicModel:string;decisionDigest:string}>();
   if(!row)return null;
   try{
-    const {printBanking,changeLabels:labels,...digest}=JSON.parse(row.decisionDigest) as DecisionHistoryDigestV1 & {printBanking?:PrintBankingV1|null;changeLabels?:ChangeLabels};
+    const {printBanking,changeLabels:labels,cachedWorkspace:_cached,...digest}=JSON.parse(row.decisionDigest) as DecisionHistoryDigestV1 & {printBanking?:PrintBankingV1|null;changeLabels?:ChangeLabels;cachedWorkspace?:unknown};
     return {model:JSON.parse(row.publicModel) as ClientReportModelV1,digest,banking:printBanking??null,labels};
   }
   catch{return null;}

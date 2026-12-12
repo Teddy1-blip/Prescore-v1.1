@@ -164,9 +164,11 @@ export function buildCreditPortfolio(input: PortfolioInput): CreditPortfolioV1 {
   const unresolved = matches.filter(m => m.outcome === "AMBIGUOUS" || m.outcome === "POSSIBLE_MATCH");
   if (unresolved.length) {
     summary.confidence = weakest(summary.confidence, "LOW");
-    summary.warnings.push("UNRESOLVED_OBLIGATION_OBSERVATIONS");
+    summary.warnings.push("UNRESOLVED_OBLIGATION_OBSERVATIONS", "PORTFOLIO_TOTALS_PARTIAL", `UNRESOLVED_MATCH_COUNT:${unresolved.length}`);
     for (const aggregate of [summary.fundedDebt, summary.creditLimits, summary.utilizedLimits, summary.availableLimits, summary.leaseExposure, summary.factoringExposure, summary.contingentGuaranteeExposure]) {
-      aggregate.value = null; aggregate.coverage = null; aggregate.confidence = weakest(aggregate.confidence, "LOW"); aggregate.warnings.push("UNRESOLVED_OBLIGATION_OBSERVATIONS");
+      if (aggregate.value === null && aggregate.knownObligationCount > 0) aggregate.value = aggregate.knownAmount;
+      aggregate.confidence = weakest(aggregate.confidence, "LOW");
+      aggregate.warnings.push("UNRESOLVED_OBLIGATION_OBSERVATIONS", "PORTFOLIO_TOTALS_PARTIAL");
     }
   }
   return { version: CREDIT_PORTFOLIO_VERSION, mode: "SHADOW", portfolioId: `portfolio:${input.companyInn}`, companyInn: input.companyInn, asOfDate: input.asOfDate,

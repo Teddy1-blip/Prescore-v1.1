@@ -131,6 +131,9 @@ export async function POST(request: Request) {
     const source = await ownedContext(db, analysisId, user);
     const denied = accessError(source);
     if (denied) return denied;
+    const initialRow = await db.prepare("SELECT payload FROM analyses WHERE id = ? AND archive_state = 'ACTIVE' LIMIT 1")
+      .bind(analysisId).first<{ payload?: string }>();
+    const initialPayloadHash = initialRow?.payload ? createHash("sha256").update(initialRow.payload).digest("hex") : "";
     const workspace = source as WorkspaceModelV1;
     const version = contextVersion(workspace);
     if (body.version && body.version !== version) return Response.json({error:"Версия анализа изменилась. Откройте актуальный диалог.",version},{status:409});
@@ -203,12 +206,18 @@ export async function POST(request: Request) {
     }
 
     if (provider && !isBoundary) {
-      const latest=await ownedContext(db,analysisId,user);
-      const deniedNow=accessError(latest);
-      if(deniedNow || contextVersion(latest as WorkspaceModelV1)!==version){
+      const currentRow = await db.prepare("SELECT payload FROM analyses WHERE id = ? AND archive_state = 'ACTIVE' LIMIT 1")
+        .bind(analysisId).first<{ payload?: string }>();
+      if (!currentRow?.payload) {
         await db.prepare("UPDATE ai_usage SET provider=?,model=?,input_tokens=?,output_tokens=?,latency_ms=?,error_type=? WHERE id=?")
-          .bind("deepseek",model,generated.inputTokens,generated.outputTokens,Date.now()-started,"CONTEXT_CHANGED",usageId).run();
-        return deniedNow??Response.json({error:"Версия анализа изменилась. Откройте актуальный диалог."},{status:409});
+          .bind("deepseek", model, generated.inputTokens, generated.outputTokens, Date.now() - started, "CONTEXT_CHANGED", usageId).run();
+        return Response.json({ error: "Анализ не найден в вашем кабинете" }, { status: 404 });
+      }
+      const initialRowPayloadHash = createHash("sha256").update(currentRow.payload).digest("hex");
+      if (initialPayloadHash && initialRowPayloadHash !== initialPayloadHash) {
+        await db.prepare("UPDATE ai_usage SET provider=?,model=?,input_tokens=?,output_tokens=?,latency_ms=?,error_type=? WHERE id=?")
+          .bind("deepseek", model, generated.inputTokens, generated.outputTokens, Date.now() - started, "CONTEXT_CHANGED", usageId).run();
+        return Response.json({ error: "Версия анализа изменилась. Откройте актуальный диалог." }, { status: 409 });
       }
     }
 
