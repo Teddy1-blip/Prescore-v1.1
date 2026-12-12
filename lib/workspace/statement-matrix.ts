@@ -64,6 +64,7 @@ export function projectStatement(source:FinancialStatementSnapshot, documentId:s
     received:source.source.receivedAt,documentId,scale:source.confirmedScale,sourceTag:detectSourceTag(source),values};
 }
 const ends=['03-31','06-30','09-30'];
+const quarterEnds=['03-31','06-30','09-30','12-31'] as const;
 function monthEndDate(year:number,month:number){
   const lastDay=new Date(Date.UTC(year,month,0)).getUTCDate();
   return `${year}-${String(month).padStart(2,'0')}-${String(lastDay).padStart(2,'0')}`;
