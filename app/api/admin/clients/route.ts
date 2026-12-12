@@ -73,10 +73,12 @@ export async function GET(request: Request) {
 
     try {
       const uRes = await pool.query(
-        `SELECT lower(email) AS email,
-                COALESCE(roles, 'CLIENT') AS role,
-                COALESCE(updated_at, created_at, '') AS last_active
-         FROM users
+        `SELECT lower(u.email) AS email,
+                COALESCE(NULLIF(string_agg(DISTINCT pr.role, ','), ''), 'CLIENT') AS role,
+                COALESCE(u."updatedAt"::text, u."createdAt"::text, '') AS last_active
+         FROM "user" u
+         LEFT JOIN platform_roles pr ON pr.user_id = u.id
+         GROUP BY u.id, u.email, u."updatedAt", u."createdAt"
          ORDER BY last_active DESC LIMIT 500`,
       );
       for (const r of uRes.rows as Array<{ email?: string; role?: string; last_active?: string }>) {
@@ -85,11 +87,11 @@ export async function GET(request: Request) {
         usersMap.set(email, {
           email,
           role: String(r.role ?? 'CLIENT'),
-          tier: 'BASIC',
+          tier: 'FREE',
           lastActiveAt: String(r.last_active ?? ''),
         });
       }
-    } catch { /* users table shape may vary in isolated fixtures */ }
+    } catch { /* auth user table may not exist in isolated fixtures */ }
 
     const ensureUser = (email: string, activity = '') => {
       const norm = email.trim().toLowerCase();
@@ -99,7 +101,7 @@ export async function GET(request: Request) {
         if (activity && activity > existing.lastActiveAt) existing.lastActiveAt = activity;
         return existing;
       }
-      const created = { email: norm, role: 'CLIENT', tier: 'BASIC', lastActiveAt: activity };
+      const created = { email: norm, role: 'CLIENT', tier: 'FREE', lastActiveAt: activity };
       usersMap.set(norm, created);
       return created;
     };

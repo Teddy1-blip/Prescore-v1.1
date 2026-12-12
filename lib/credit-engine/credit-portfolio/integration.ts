@@ -1,4 +1,4 @@
-import type { AnalysisResult, NormalizedTransaction } from "../bank-intake.ts";
+import type { AnalysisResult, NormalizedTransaction } from "../contracts/bank-intake.ts";
 import type { CreditPortfolioShadowFields, PortfolioInput } from "../contracts/credit-portfolio.ts";
 import { adaptUploadedBki } from "./bki-adapter.ts";
 import { buildCreditPortfolio } from "./resolver.ts";

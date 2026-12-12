@@ -1,7 +1,6 @@
-import type {ExplainabilityInputV1} from '../contracts/explainability.ts';
+import type {DecisionReceipt, ExplainabilityInputV1} from '../contracts/explainability.ts';
 import type {SourceEnvelope} from '../contracts/sources.ts';
-
-export type DecisionReceipt = Pick<SourceEnvelope, 'sourceId'|'sourceType'|'receivedAt'|'provider'|'upstream'|'direct'|'informationDate'> & {status?:SourceEnvelope['status']};
+export type {DecisionReceipt};
 export function publicReceipt(s: SourceEnvelope): DecisionReceipt {
   const {sourceId,sourceType,receivedAt,provider,upstream,direct,status,informationDate}=s;
   return {sourceId,sourceType,receivedAt,...(provider?{provider}:{}),...(upstream?{upstream}:{}),

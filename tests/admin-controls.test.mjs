@@ -2,40 +2,19 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
-  applyAnalysisControls,
   bankControlKey,
   controlDefinitions,
-  factorTitleControlKey,
+  isKnownControlKey,
   productControlKey,
-  recommendationControlKey,
 } from "../lib/admin-controls.ts";
 
-test("exposes granular controls for every requested output family", () => {
+test("exposes live broker bank and product controls without legacy credit-policy rules", () => {
   const categories = new Set(controlDefinitions.map((item) => item.category));
-  assert.deepEqual(categories, new Set(["stop_factor", "policy_rule", "recommendation", "bank", "product", "metric"]));
-  assert.ok(controlDefinitions.filter((item) => item.category === "policy_rule").length >= 100);
+  assert.deepEqual(categories, new Set(["bank", "product"]));
   assert.ok(controlDefinitions.filter((item) => item.category === "bank").length >= 20);
-  assert.ok(controlDefinitions.filter((item) => item.category === "metric").length >= 20);
-});
-
-test("disabled factors, recommendations, banks and products are removed from customer output", () => {
-  const disabled = new Set([
-    factorTitleControlKey("Высокая долговая нагрузка"),
-    recommendationControlKey("Долговая нагрузка"),
-    bankControlKey("Тест Банк"),
-    productControlKey("Овердрафт"),
-  ]);
-  const state = { disabled, enabled: {} };
-  const analysis = {
-    factors: [{ title: "Высокая долговая нагрузка", severity: "critical", detail: "x" }, { title: "Короткая история", severity: "warning", detail: "y" }],
-    topRisks: [],
-    recommendations: [{ product: "Рефинансирование", title: "Снизить платёж", rationale: "x", action: "y", priority: "high" }, { product: "Факторинг", title: "Дебиторка", rationale: "x", action: "y", priority: "medium" }],
-    productFits: [{ product: "Овердрафт", status: "recommended" }, { product: "Факторинг", status: "recommended" }],
-  };
-  const filtered = applyAnalysisControls(analysis, state);
-  assert.deepEqual(filtered.factors.map((item) => item.title), ["Короткая история"]);
-  assert.deepEqual(filtered.recommendations.map((item) => item.product), ["Концентрация покупателей"]);
-  assert.deepEqual(filtered.productFits.map((item) => item.product), ["Факторинг"]);
+  assert.ok(controlDefinitions.filter((item) => item.category === "product").length >= 5);
+  assert.equal(isKnownControlKey(productControlKey("Овердрафт")), true);
+  assert.equal(bankControlKey("Тест Банк"), "bank:тест-банк");
 });
 
 test("every header-authenticated page is forced dynamic", async () => {

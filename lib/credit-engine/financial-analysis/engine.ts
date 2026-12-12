@@ -1,4 +1,4 @@
-import type { CurrentRatioExpression } from '../experimental/contracts.ts';
+import type { CurrentRatioExpression } from '../contracts/experiment.ts';
 import { FINANCIAL_ANALYSIS_VERSION, type FinancialAnalysisV2, type FinancialMetricResult, type FinancialPeriodAnalysis, type FinancialStatementSnapshot, type FinancialTrend } from "../contracts/financial-statements.ts";
 import { analyzeFinancialPeriod } from "./metrics.ts";
 import { comparePeriods } from "./periods.ts";

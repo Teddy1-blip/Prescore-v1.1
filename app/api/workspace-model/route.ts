@@ -92,7 +92,7 @@ export async function GET(request: Request) {
         analysisId: id,
         userEmail: (access.row.ownerEmail || user.email).trim().toLowerCase(),
         companyInn: access.row.companyInn,
-        privileged: user.isAdmin || access.access === "agent",
+        privileged: user.isAdmin,
         readOnly: true,
       }),
       readProfile: async (inn) => {

@@ -93,3 +93,9 @@ export type FinancialMetricsComparisonSummary = {
     absoluteDiff: number | null; relativeDiff: number | null; definitionChanged: boolean; reasonCodes: string[];
   }>;
 };
+export type FinancialShadowFields = {
+  financialStatementsV2?: FinancialStatementSnapshot[];
+  financialAnalysisV2?: FinancialAnalysisV2;
+  financialMetricsComparison?: FinancialMetricsComparisonSummary;
+  financialShadowWarnings?: string[];
+};

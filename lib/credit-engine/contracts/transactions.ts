@@ -100,3 +100,18 @@ export type NormalizationSummary = {
 };
 
 export const TRANSACTION_NORMALIZATION_VERSION = "PRESCORE-TX-NORMALIZER-1";
+
+export const TRANSACTION_CONFLICT_VERSION = "PRESCORE-TX-CONFLICT-1";
+
+export type TransactionConflict = {
+  version: typeof TRANSACTION_CONFLICT_VERSION;
+  identity: string;
+  status: "UNRESOLVED";
+  variants: Array<{ versionKey: string; observations: CanonicalTransaction[] }>;
+};
+
+export type ConflictResolution = {
+  identity: string;
+  versionKey: string;
+  confirmationReference: string;
+};

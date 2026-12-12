@@ -1,4 +1,4 @@
-import type { CurrentRatioExpression } from '../experimental/contracts.ts';
+import type { CurrentRatioExpression } from '../contracts/experiment.ts';
 import { FINANCIAL_ANALYSIS_VERSION, BALANCE_CODES, INCOME_CODES, type FinancialMetricResult, type FinancialPeriodAnalysis, type FinancialStatementSnapshot, type FinancialValueStatus } from "../contracts/financial-statements.ts";
 import { financialIntegrity } from "./integrity.ts";
 import { weakest } from "./normalizer.ts";

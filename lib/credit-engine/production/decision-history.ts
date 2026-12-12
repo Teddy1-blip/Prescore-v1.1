@@ -1,4 +1,4 @@
-import type {PrintBankingV1} from "../../workspace/print-banking.ts";
+import type {PrintBankingV1} from "../contracts/print-banking.ts";
 import type {ClientReportModelV1} from "../contracts/client-report.ts";
 import type {CanonicalCreditAnalysisV1} from "./orchestrator.ts";
 import type {ReportAccess} from "./report-service.ts";

@@ -7,7 +7,7 @@ import { loadWorkspaceModelV1, readWorkspaceOperations } from "../../../lib/work
 import type { WorkspaceModelV1 } from "../../../lib/workspace/model.ts";
 import { AI_ANALYST_PROMPT_VERSION, AI_ANALYST_SYSTEM_PROMPT, ANALYST_QUESTIONS, analystTopic, type CanonicalAnalystContextV1, buildBasicAnalystContext, buildBasicLocalAnalystAnswer, buildLocalAnalystAnswer, buildSanitizedCreditContext, sanitizeAnalystQuestion } from "../../../lib/ai-credit-analyst";
 import { readableAnalysis, requireApiUser, resolveWorkspaceOwner, unauthorized } from "../api-auth";
-import { resolveAnalysisTier } from "../../../lib/entitlements";
+import { normalizeTier, resolveAnalysisTier } from "../../../lib/entitlements";
 
 type Statement = { bind: (...values: unknown[]) => Statement; first: <T = unknown>() => Promise<T | null>; all: <T = unknown>() => Promise<{ results?: T[] }>; run: () => Promise<unknown> };
 type Database = { prepare: (query: string) => Statement; batch: (statements: Statement[]) => Promise<Array<{ results: unknown[] }>> };
@@ -54,7 +54,7 @@ async function ownedContext(db: Database, analysisId: string, user: { email: str
   return loadWorkspaceModelV1(analysisId, {
     readAccess: id => readableAnalysis(db, id, user),
     readPortfolioReceipts: portfolioReceiptReader(getRuntime().DB.pool),
-    readTier: (id, access) => resolveAnalysisTier(db, { analysisId:id, userEmail:(access.row.ownerEmail || user.email).trim().toLowerCase(), companyInn:access.row.companyInn, privileged:user.isAdmin || access.access === "agent", readOnly:true }),
+    readTier: (id, access) => resolveAnalysisTier(db, { analysisId:id, userEmail:(access.row.ownerEmail || user.email).trim().toLowerCase(), companyInn:access.row.companyInn, privileged:user.isAdmin, readOnly:true }),
     readProfile: async inn => {
       const row = await db.prepare("SELECT payload FROM checko_profiles WHERE inn = ? LIMIT 1").bind(inn).first<{payload:string}>();
       if (!row) return undefined;
@@ -66,7 +66,7 @@ async function ownedContext(db: Database, analysisId: string, user: { email: str
 const fullUnavailable = "Полный кредитный анализ временно недоступен. Банковские результаты сохранены.";
 function accessError(source: Awaited<ReturnType<typeof ownedContext>>) {
   if(source.state === "NOT_FOUND") return Response.json({error:"Анализ не найден в вашем кабинете"},{status:404});
-  if("entitlement" in source && source.entitlement === "BASIC" && source.fullAvailability === "LOCKED") return Response.json({error:"Кредитный аналитик доступен в Prescore Full",locked:true,tier:"FREE"},{status:403});
+  if("entitlement" in source && normalizeTier(source.entitlement) === "FREE" && source.fullAvailability === "LOCKED") return Response.json({error:"Кредитный аналитик доступен в Prescore Full",locked:true,tier:"FREE"},{status:403});
   if(source.state === "READY_FULL" && "full" in source && source.full && source.fullAvailability === "READY" && source.entitlement === "FULL") return null;
   if("basic" in source && source.basic && source.entitlement === "FULL") return null;
   return Response.json({error:fullUnavailable},{status:503});

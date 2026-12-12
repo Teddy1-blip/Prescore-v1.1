@@ -108,7 +108,7 @@ export type WorkspaceModelV1 = {
   state: WorkspaceModelStateV1;
   analysisId: string;
   access: { role: WorkspaceAccessRoleV1; readOnly: boolean };
-  entitlement: "BASIC" | "FULL";
+  entitlement: "FREE" | "FULL";
   basic: WorkspaceBasicV1;
   fullAvailability: WorkspaceAvailabilityV1;
   full?: {
@@ -240,8 +240,12 @@ export function projectWorkspaceBasic(
       lowLiquidityDays: fact(metrics?.liquidity.lowLiquidityDays),
       directCustomerTop1: fact(metrics?.customers.directCustomerTop1),
       directCustomerTop3: fact(metrics?.customers.directCustomerTop3),
-      topCounterparties: Array.isArray(analysis.topCounterparties)
-        ? analysis.topCounterparties.map(({ name, amount, share }) => ({ name, amount, share }))
+      topCounterparties: metrics
+        ? metrics.customers.directGroups.slice(0, 10).map(({ displayName, amount, share }) => ({
+            name: displayName,
+            amount,
+            share,
+          }))
         : null,
       monthly: metrics ? metrics.monthly.map((item) => ({
         month: item.month,

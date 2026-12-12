@@ -1,5 +1,5 @@
-import type {ClientReportInputV1,ClientReportModelV1} from '../contracts/client-report.ts';
-export type DecisionRouteCode='READY_FOR_FINANCING'|'NEEDS_PREPARATION'|'INSUFFICIENT_DATA';
+import type {ClientReportInputV1,ClientReportModelV1,DecisionRouteCode} from '../contracts/client-report.ts';
+export type {DecisionRouteCode};
 export function decisionRoute(report:ClientReportModelV1, readiness:ClientReportInputV1['financingReadiness'],
   assessment:ClientReportInputV1['creditAssessment'], capacity:number|null): DecisionRouteCode {
   const globalStop=report.hero.globalStop || assessment.globalStop.status==='PRESENT' || assessment.status==='NOT_RATABLE_GLOBAL_STOP';

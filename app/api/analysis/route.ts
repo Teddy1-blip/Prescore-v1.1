@@ -9,7 +9,6 @@ import {safeErrorText,logUploadFailure} from '../../../lib/release/security';
 import {getRuntime} from "../../../lib/platform/runtime";
 import { analysisForStorage, analyzeBankStatements, screenBankStatements, type StatementInput } from "../../../lib/prescore";
 import { sha256Hex } from "../../../lib/credit-engine/source-foundation";
-import { applyAnalysisControls, readControlState } from "../../../lib/admin-controls";
 import { requireApiUser, resolveWorkspaceOwner, unauthorized } from "../api-auth";
 import { analysisView, ensureFreeEntitlement, grantFullEntitlement, resolveAnalysisTier } from "../../../lib/entitlements";
 
@@ -135,11 +134,9 @@ export async function POST(request: Request) {
       }
     } catch { /* payment schema can be migrated later */ }
     stage='BANK_PROJECTION';
-    const controls = await readControlState(db);
-    const controlled = applyAnalysisControls(result, controls);
     const tier = await resolveAnalysisTier(db, { analysisId: result.id, userEmail: user.email, companyInn: result.companyInn, privileged: user.isAdmin });
     return Response.json({
-      analysis: analysisView(controlled, tier),
+      analysis: analysisView(result, tier),
       processedBy: "server",
       tier,
       rejectedFiles,

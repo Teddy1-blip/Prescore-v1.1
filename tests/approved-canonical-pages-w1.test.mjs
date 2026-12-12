@@ -68,15 +68,16 @@ test('client-first pages keep full source detail available without duplicating e
  } finally {await rt.close();}
 });
 
-test('all supported client sections use ApprovedPage; action plan uses the canonical renderer and password eye is display-only',()=>{
+test('all supported client sections use Carbon V2 workspace; action plan uses the canonical renderer and password eye is display-only',()=>{
  const client=fs.readFileSync('app/components/workspace/client.tsx','utf8');
- const live=fs.readFileSync('app/components/workspace/approved/live-shell.tsx','utf8');
+ const v2=fs.readFileSync('app/components/workspace/client-v2-workspace.tsx','utf8');
  assert.match(client,/view==='actions'&&model&&\(model\.full\?<ActionPlan/);
  assert.match(client,/view==='analysis'&&model&&<FullCreditAnalysis/);
- assert.doesNotMatch(live,/includes\(c\.view\)/);
+ assert.match(v2,/ClientV2Shell/);
+ assert.match(v2,/ClientV2Page/);
+ assert.doesNotMatch(v2,/ApprovedShell|ApprovedPage/);
  assert.match(client,/dossierOnlyApprovedViews/);
  assert.match(client,/view==='calendar'&&model&&<ClientPaymentCalendar/);
- assert.match(live,/details=\{billing \|\| ar \? undefined/);
  for(const file of ['app/login/credentials.tsx','app/reset-password/page.tsx']){
   const source=fs.readFileSync(file,'utf8');
   assert.match(source,/aria-label=\{passwordVisible\?'Скрыть пароль':'Показать пароль'\}/);

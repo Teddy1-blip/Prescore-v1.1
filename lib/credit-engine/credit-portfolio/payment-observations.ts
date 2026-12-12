@@ -1,4 +1,4 @@
-import type { NormalizedTransaction } from "../bank-intake.ts";
+import type { NormalizedTransaction } from "../contracts/bank-intake.ts";
 import type { DebtPaymentObservation } from "../contracts/credit-portfolio.ts";
 import { finite, id, normalize, unique, validDate } from "./common.ts";
 export function contractReferences(purpose: string): string[] {

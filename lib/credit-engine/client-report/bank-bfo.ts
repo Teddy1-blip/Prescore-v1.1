@@ -1,22 +1,6 @@
-import type { CrossSourceReconciliationV1, ReconciliationFact, ReconciliationFinding } from "../contracts/reconciliation.ts";
-
-type Evidence = {
-  label: string;
-  sourceIds: string[];
-  period: ReconciliationFact["period"];
-  value: number | null;
-};
-export type BankBfoComparison = {
-  findingId: string;
-  title: string;
-  bank: Evidence | null;
-  accounting: Evidence;
-  context: Evidence[];
-  direction: ReconciliationFinding["direction"];
-  difference: number | null;
-  limitation: string;
-  action: string | null;
-};
+import type { CrossSourceReconciliationV1, ReconciliationFact } from "../contracts/reconciliation.ts";
+import type { BankBfoComparison, BankBfoEvidence as Evidence } from "../contracts/source-detail.ts";
+export type { BankBfoComparison };
 
 function evidence(f: ReconciliationFact, label: string): Evidence {
   const row = f.rawCode ? ` · строка ${f.rawCode}` : f.rawLabel ? ` · ${f.rawLabel}` : "";

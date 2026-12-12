@@ -1,6 +1,6 @@
 import {applyConflictKnowledge} from "./conflicts.ts";
 import type {TransactionConflict} from "../normalization/conflicts.ts";
-import type { NormalizedTransaction } from "../bank-intake.ts";
+import type { NormalizedTransaction } from "../contracts/bank-intake.ts";
 import type { EconomicCategory, ClassificationConfidence, ClassificationTag } from "../contracts/classification.ts";
 import type { AnalysisIntegritySummary, AnalysisSourceManifest, MonthCoverageStatus } from "../contracts/sources.ts";
 import {

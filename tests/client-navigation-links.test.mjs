@@ -63,5 +63,5 @@ test('the existing Finance page owns one canonical ledger and does not add a sec
   assert.equal((client.match(/<BankingLedger\b/g) || []).length, 1);
   assert.equal((client.match(/<CashTrend\b/g) || []).length, 0);
   assert.match(approved, /<CashCards data=\{d\} go=\{go\}/);
-  assert.match(client, /from '\.\/approved\/live-shell'/);
+  assert.match(client, /from '\.\/client-v2-workspace'/);
 });

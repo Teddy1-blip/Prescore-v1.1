@@ -3,7 +3,6 @@ import {validateZipBudget} from '../../../lib/release/archive-limits';
 import {safeErrorText} from '../../../lib/release/security';
 import {getRuntime} from "../../../lib/platform/runtime";
 import { buildRiskShadow } from "../../../lib/credit-engine/risk/integration";
-import { applyAnalysisControls, readControlState } from "../../../lib/admin-controls";
 import {
   INFRASTRUCTURE_VERSIONS,
   parseAuthoritativeCreditHistoryText,
@@ -202,10 +201,9 @@ export async function POST(request: Request) {
     const stored = analysisForStorage(updated);
     const saved = await updateActiveAnalysis(db, analysisId, row.ownerEmail, row.payload, JSON.stringify(stored));
     if (!saved) return Response.json({error: "Анализ обновлён в другой вкладке. Повторите загрузку: предыдущие источники сохранены."}, {status: 409});
-    const controls = await readControlState(db as unknown as Parameters<typeof readControlState>[0]);
     const tier = await resolveAnalysisTier(db, { analysisId, userEmail: row.ownerEmail || user.email, companyInn: stored.companyInn, privileged: user.isAdmin });
     return Response.json({
-      analysis: analysisView(applyAnalysisControls(stored, controls), tier),
+      analysis: analysisView(stored, tier),
       ...(tier === "FULL" ? {report:verifiedReport, source:verifiedSource} : {source:{sourceType,status:verifiedSource.status}}),
       processedBy: "server",
       originalFileStored: false,

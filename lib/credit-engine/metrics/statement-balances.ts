@@ -1,4 +1,5 @@
-import type {NormalizedTransaction} from '../bank-intake.ts';
+import type {BalanceCheck, NormalizedTransaction} from '../contracts/bank-intake.ts';
+export type {BalanceCheck};
 
 export type BalanceSection = {
   account: string;
@@ -9,9 +10,6 @@ export type BalanceSection = {
   declaredIn: number|null;
   declaredOut: number|null;
 };
-export type BalanceCheck =
-  | {state:'UNAVAILABLE'|'MISMATCH'}
-  | {state:'VERIFIED';from:string;to:string;opening:number;closing:number;inflow:number;outflow:number;accountCount:number};
 
 export function statementMoney(raw: string): number|null {
   const normalized=raw.trim().replace(/[\s\u00a0]/g,'').replace(',','.');

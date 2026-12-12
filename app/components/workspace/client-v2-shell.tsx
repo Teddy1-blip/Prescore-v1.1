@@ -270,7 +270,7 @@ function ClientV2Home({
     ? { tone: 'neutral', text: dossierInn ? 'Досье без расчёта' : 'Выберите компанию' }
     : globalStop
       ? { tone: 'critical', text: 'Критичное ограничение' }
-      : model.entitlement === 'BASIC'
+      : model.entitlement === 'FREE'
         ? { tone: 'warning', text: 'Базовый доступ' }
         : hasStatements
           ? { tone: 'positive', text: report?.hero.confidence || 'Полный профиль' }
@@ -291,7 +291,7 @@ function ClientV2Home({
       key: 'index',
       label: 'Prescore Index',
       value: indexVal !== null ? `${indexVal} / 1000` : 'Не определён',
-      note: report?.index.status || data.scoreExplanation || (model?.entitlement === 'BASIC' ? 'Доступно в полном тарифе' : 'Требуются подтверждённые источники'),
+      note: report?.index.status || data.scoreExplanation || (model?.entitlement === 'FREE' ? 'Доступно в полном тарифе' : 'Требуются подтверждённые источники'),
       tone: indexVal !== null ? 'accent' : 'muted',
       action: availableViews.includes('analysis') && model ? () => choose('analysis', 'summary') : undefined,
     },
@@ -299,7 +299,7 @@ function ClientV2Home({
       key: 'readiness',
       label: 'Готовность к финансированию',
       value: readinessLevel ?? 'Не определена',
-      note: report?.readiness.text || (model?.entitlement === 'BASIC' ? 'Оценка готовности входит в полный тариф' : 'Недостаточно подтверждённых сведений'),
+      note: report?.readiness.text || (model?.entitlement === 'FREE' ? 'Оценка готовности входит в полный тариф' : 'Недостаточно подтверждённых сведений'),
       tone: readinessLevel ? 'default' : 'muted',
       action: availableViews.includes('analysis') && model ? () => choose('analysis', 'summary') : undefined,
     },
@@ -483,7 +483,7 @@ function ClientV2Home({
         actionLabel: 'Перейти в документы',
       });
     }
-    if (model.entitlement === 'BASIC' && availableViews.includes('billing')) {
+    if (model.entitlement === 'FREE' && availableViews.includes('billing')) {
       basicSteps.push({
         key: 'step-full',
         tag: `Шаг ${basicSteps.length + 1}`,

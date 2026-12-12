@@ -1,11 +1,7 @@
-import type {WorkspaceModelV1, WorkspaceFactV1} from './model.ts';
+import type {WorkspaceModelV1} from './model.ts';
 import {sourceGroup} from '../credit-engine/client-report/adapter.ts';
-
-export type PrintBankingV1 = {
-  periodFrom:string|null; periodTo:string|null; fullMonths:number|null;
-  facts: Array<{label:string; fact:WorkspaceFactV1}>;
-  sourcePeriods:Record<string,string[]>;
-};
+import type {PrintBankingV1} from '../credit-engine/contracts/print-banking.ts';
+export type {PrintBankingV1};
 export function printDate(value:string|null|undefined):string|null {
   if(!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0,10)!==value)return null;
   return value.split('-').reverse().join('.');

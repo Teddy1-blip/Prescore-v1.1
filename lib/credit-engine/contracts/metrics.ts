@@ -201,7 +201,7 @@ export type BankStatementMetricsV2 = {
     classificationAmounts: Record<ClassificationConfidence, number>;
     warnings: string[];
   };
-  conflicts?: {version:string; groups:import("../normalization/conflicts.ts").TransactionConflict[]; undisputedOperatingReceipts:number; affectedMonthlyFields:Partial<Record<keyof MonthlyCashFlowV2,string[]>>};
+  conflicts?: {version:string; groups:import("./transactions.ts").TransactionConflict[]; undisputedOperatingReceipts:number; affectedMonthlyFields:Partial<Record<keyof MonthlyCashFlowV2,string[]>>};
   monthly: MonthlyCashFlowV2[];
 };
 

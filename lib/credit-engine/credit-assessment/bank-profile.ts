@@ -2,12 +2,8 @@ import type {AnalysisSourceManifest} from '../contracts/sources.ts';
 import type {BankStatementMetricsV2, MetricResult} from '../contracts/metrics.ts';
 import type {RiskAssessmentV1} from '../contracts/risk.ts';
 import type {CreditPortfolioV1} from '../contracts/credit-portfolio.ts';
-
-export type BankObservation = {
-  code:string; title:string; value:number|string; unit:string; positive:boolean;
-  confidence:MetricResult['confidence']; sourceIds:string[]; sourceTypes:string[]; sourceMetricCodes:string[];
-  period:{from:string|null;to:string|null;asOf:string|null}; calculationBasis:string;
-};
+import type {BankObservation} from '../contracts/credit-assessment.ts';
+export type {BankObservation};
 export function observedNetTitle(value:number|null) {
   return value===null?null:value>0?'Поступления превысили списания':value<0?'Списания превысили поступления':'Поступления равны списаниям';
 }

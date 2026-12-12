@@ -4,6 +4,11 @@ import type { AnalysisResult, NormalizedTransaction } from "./prescore";
 
 export type AnalysisTier = "FREE" | "FULL";
 
+export function normalizeTier(value: unknown): AnalysisTier {
+  if (typeof value === "string" && value.trim().toUpperCase() === "FULL") return "FULL";
+  return "FREE";
+}
+
 type Statement = {
   bind: (...values: unknown[]) => Statement;
   run: () => Promise<unknown>;
@@ -90,7 +95,7 @@ export async function resolveAnalysisTier(db: EntitlementDatabase, input: { anal
   if (!input.readOnly) await ensureFreeEntitlement(db, input.analysisId, input.userEmail, input.companyInn);
   const row = await db.prepare("SELECT tier FROM analysis_entitlements WHERE analysis_id = ? AND user_email = ? AND revoked_at = '' LIMIT 1")
     .bind(input.analysisId, input.userEmail.toLowerCase()).first<{ tier?: string }>();
-  if (row?.tier === "FULL") return "FULL" as const;
+  if (normalizeTier(row?.tier) === "FULL") return "FULL" as const;
 
   // Company access is owner+INN scoped and time bounded; never materialize perpetual per-analysis grants.
   try {

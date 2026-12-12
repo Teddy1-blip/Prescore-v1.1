@@ -87,7 +87,7 @@ export type StatementScreeningResult = {
 };
 
 export type DeduplicationDiagnostic = {
-  conflicts?: import("../normalization/conflicts.ts").TransactionConflict[];
+  conflicts?: import("./transactions.ts").TransactionConflict[];
   originalCount: number;
   removedCount: number;
   retainedCount: number;

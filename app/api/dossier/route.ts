@@ -154,6 +154,7 @@ export async function POST(request:Request){
       if(source.payload.ocr&&source.payload.ocr.through!==source.payload.ocr.total)return reply({error:'Дождитесь распознавания всех страниц.'},409);
       const incoming=body.fields&&typeof body.fields==='object'?body.fields as Record<string,unknown>:null;
       if(!incoming)return reply({error:'Передайте поля для сохранения.'},400);
+      if(await dossierTier(pool,user,company)!=='FULL')return reply({error:'Для подтверждения и правки распознанных полей нужен полный доступ.'},403);
       const verifiedNext:Record<string,{value:string;page:number;fragment:string}>={...(source.payload.verified??{})};
       for(const [key,rawVal] of Object.entries(incoming)){
         if(typeof rawVal!=='string')continue;

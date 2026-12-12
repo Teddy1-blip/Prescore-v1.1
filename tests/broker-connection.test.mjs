@@ -23,7 +23,7 @@ test('native verified new user and existing CLIENT explicitly connect, refresh r
  try{
   const query=async(sql,values)=>{const r=await rt.pg.query(sql,values);return{rows:r.rows,rowCount:r.affectedRows,command:sql.trim().split(' ')[0].toUpperCase()};};
   const pool={query,connect:async()=>({query,release(){}}),end:async()=>{}};
-  const mfa=fs.existsSync('lib/auth/admin-mfa.ts')?await import('../lib/auth/admin-mfa.ts'):{};
+  const mfa={};
   const actual=load('lib/auth/server.ts',{'better-auth':{betterAuth},'better-auth/plugins':{twoFactor},'./admin-mfa.ts':mfa,'../db/client.ts':{getPool:()=>pool},'node:crypto':{randomUUID},'../platform/environment.ts':{smtpConfiguration},nodemailer:{createTransport:()=>({sendMail:async message=>mail.push(message)})}});
   const seeded=await rt.request('/api/analysis',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({statements:[{text:statementFixture({openingBalance:null,endingBalance:null}),fileName:'broker-test.txt'}]})});
   assert.equal(seeded.status,200);const foreignAnalysis=(await seeded.json()).analysis;

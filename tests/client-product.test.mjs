@@ -120,7 +120,7 @@ test('the dashboard keeps the incomplete FULL decision visible and limits cash d
 test('the active client home uses Client dashboard UI and cashflow with Atlas data',async()=>{
  const rt=await createWorkspaceRuntime();
  try {
-  const {ClientShell,LivePage}=rt.load('app/components/workspace/approved/live-shell.tsx');
+  const {ClientShell,LivePage}=rt.load('app/components/workspace/client-v2-workspace.tsx');
   const {model}=conclusionFixture();
   const html=render(ClientShell,{
    view:'home',choose:()=>{},availableViews:['home','banking','analysis','documents'],
@@ -146,7 +146,7 @@ test('the active client home uses Client dashboard UI and cashflow with Atlas da
 test('isolated V2 route renders its own corporate shell while preserving existing page content',async()=>{
  const rt=await createWorkspaceRuntime();
  try {
-  const {ClientShell,LivePage}=rt.load('app/components/workspace/approved/live-shell.tsx');
+  const {ClientShell,LivePage}=rt.load('app/components/workspace/client-v2-workspace.tsx');
   const {model}=conclusionFixture();
   const common={
    presentation:'v2',workspacePath:'/dashboard-next',view:'banking',

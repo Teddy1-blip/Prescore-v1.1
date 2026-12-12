@@ -1,8 +1,5 @@
-import type {CanonicalTransaction} from '../contracts/transactions.ts';
-// Additive contract: conflicting observations are evidence, never an economic sum.
-export const TRANSACTION_CONFLICT_VERSION = 'PRESCORE-TX-CONFLICT-1';
-export type TransactionConflict = {version:typeof TRANSACTION_CONFLICT_VERSION; identity:string; status:'UNRESOLVED'; variants:Array<{versionKey:string; observations:CanonicalTransaction[]}>};
-export type ConflictResolution = {identity:string; versionKey:string; confirmationReference:string};
+import {TRANSACTION_CONFLICT_VERSION, type CanonicalTransaction, type ConflictResolution, type TransactionConflict} from '../contracts/transactions.ts';
+export {TRANSACTION_CONFLICT_VERSION, type ConflictResolution, type TransactionConflict};
 export function documentIdentity(t:CanonicalTransaction):string|null {
  const fields=[t.companyInn,t.companyAccount,t.bankDocumentId,t.date,t.currency,t.direction,t.rawValues.payerAccount,t.rawValues.recipientAccount];
  if(fields.some(v=>!v)||t.direction==='UNKNOWN')return null;

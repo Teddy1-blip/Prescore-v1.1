@@ -6,7 +6,7 @@ import {diagnostic, safeReason, type CanonicalDiagnosticV1} from "../credit-engi
 import {savedCanonicalInput} from "./financing-request.ts";
 import type { AnalysisResult } from "../prescore.ts";
 import type { CompanyProfileData } from "../company-profile.ts";
-import type { AnalysisTier } from "../entitlements.ts";
+import { normalizeTier, type AnalysisTier } from "../entitlements.ts";
 import type { ClientReportModelV1 } from "../credit-engine/contracts/client-report.ts";
 import { buildCanonicalCreditAnalysis, CanonicalUnavailable } from "../credit-engine/production/orchestrator.ts";
 import { publicCanonicalModel } from "../credit-engine/production/public-model.ts";
@@ -89,7 +89,7 @@ export async function loadWorkspaceModelV1(analysisId: string, dependencies: Wor
     version: WORKSPACE_MODEL_V1 as typeof WORKSPACE_MODEL_V1,
     analysisId,
     access: { role: accessRole(access.access), readOnly: access.access === "agent" },
-    entitlement: tier === "FULL" ? "FULL" as const : "BASIC" as const,
+    entitlement: normalizeTier(tier),
     basic,
   };
 

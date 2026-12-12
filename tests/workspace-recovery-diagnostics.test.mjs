@@ -79,7 +79,7 @@ test('missing BASIC bank metrics are distinct from a paid gate; no full computat
 });
 test('valid BASIC result is locked, not a computation failure',async()=>{const f=fixture({tier:'FREE'}),r=await f.run();assert.equal(r.fullAvailability,'LOCKED');assert.equal(r.diagnostic,undefined);assert.equal(r.basic.bankingFacts.grossOutflow.value,0);assert.ok(!f.calls.includes('engine'));});
 test('entitlement lookup failure never grants FULL or sends user to repeat payment',async()=>{
- const f=fixture({tierError:Error('password SECRET_SENTINEL')}),r=await f.run();assert.equal(r.entitlement,'BASIC');assert.equal(r.fullAvailability,'UNAVAILABLE');assert.equal(r.diagnostic.stage,'ENTITLEMENT_READ');assert.ok(!f.calls.includes('profile'));assert.match(workspaceDiagnosticMessage(r.diagnostic),/повторная оплата не требуется/);assert.doesNotMatch(JSON.stringify(r)+JSON.stringify(f.logs),/SECRET_SENTINEL/);
+ const f=fixture({tierError:Error('password SECRET_SENTINEL')}),r=await f.run();assert.equal(r.entitlement,'FREE');assert.equal(r.fullAvailability,'UNAVAILABLE');assert.equal(r.diagnostic.stage,'ENTITLEMENT_READ');assert.ok(!f.calls.includes('profile'));assert.match(workspaceDiagnosticMessage(r.diagnostic),/повторная оплата не требуется/);assert.doesNotMatch(JSON.stringify(r)+JSON.stringify(f.logs),/SECRET_SENTINEL/);
 });
 test('optional operations read failure remains UNKNOWN while analytics can succeed',async()=>{const r=await fixture({operationsError:Error('db down')}).run();assert.equal(r.state,'READY_FULL');assert.equal(r.basic.operations.documents.status,'UNKNOWN');assert.equal(r.basic.operations.documents.count,null);});
 test('profile read failure keeps bank facts and identifies the read stage',async()=>{

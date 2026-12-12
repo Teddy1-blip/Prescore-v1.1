@@ -4,7 +4,6 @@ import {safeErrorText} from '../../../lib/release/security';
 import {parseFinancingRequest} from "../../../lib/workspace/financing-request";
 import {getRuntime} from "../../../lib/platform/runtime";
 import { analysisForStorage, type AnalysisResult } from "../../../lib/prescore";
-import { applyAnalysisControls, readControlState } from "../../../lib/admin-controls";
 import { readableAnalysis, requireApiUser, resolveWorkspaceOwner, unauthorized } from "../api-auth";
 import { analysisView, resolveAnalysisTier } from "../../../lib/entitlements";
 import { structuredAttachmentIsUntrusted } from "../../../lib/credit-engine/source-foundation";
@@ -163,7 +162,6 @@ export async function GET(request: Request) {
     await ensureSchema(db);
     // Reading a personal workspace never claims unassigned records, including for ADMIN.
     const requestedId = new URL(request.url).searchParams.get("client") || "";
-    const controls = await readControlState(db);
     if (requestedId) {
       const access = await readableAnalysis<{ payload: string; companyInn: string; ownerEmail: string }>(db, requestedId, user);
       if (!access) return Response.json({ error: "Досье не найдено или не закреплено за вашим кабинетом" }, { status: 404 });
@@ -178,8 +176,8 @@ export async function GET(request: Request) {
       if (!parsed) return Response.json({ error: "Сохранённое досье повреждено" }, { status: 409 });
       const histories = historyResult.results as Array<{ applicationId: string }>;
       const deals = (dealResult.results as Array<Record<string, unknown>>).map((deal) => ({ ...deal, statusHistory: histories.filter((item) => item.applicationId === deal.id) }));
-      const tier = await resolveAnalysisTier(db, { analysisId: parsed.id, userEmail: access.row.ownerEmail, companyInn: access.row.companyInn, privileged: user.isAdmin || access.access === "agent" });
-      return Response.json({ analyses: [withHistoryPurpose(analysisView(applyAnalysisControls(parsed, controls), tier))], deals, readOnly: access.access === "agent", accessRole: access.access });
+      const tier = await resolveAnalysisTier(db, { analysisId: parsed.id, userEmail: access.row.ownerEmail, companyInn: access.row.companyInn, privileged: user.isAdmin });
+      return Response.json({ analyses: [withHistoryPurpose(analysisView(parsed, tier))], deals, readOnly: access.access === "agent", accessRole: access.access });
     }
     const [analysisResult, dealResult, historyResult] = await db.batch([
       db.prepare("SELECT payload FROM analyses WHERE archive_state = 'ACTIVE' AND owner_email = ? ORDER BY created_at DESC LIMIT 50").bind(user.email),
@@ -192,7 +190,7 @@ export async function GET(request: Request) {
     const storedAnalyses = (analysisResult.results as Array<{ payload: string }>).map((row) => safeJson(row.payload) as AnalysisResult | null).filter((item): item is AnalysisResult => Boolean(item));
     const analyses = await Promise.all(storedAnalyses.map(async (item) => {
       const tier = await resolveAnalysisTier(db, { analysisId: item.id, userEmail: user.email, companyInn: item.companyInn, privileged: user.isAdmin });
-      return withHistoryPurpose(analysisView(applyAnalysisControls(item, controls), tier));
+      return withHistoryPurpose(analysisView(item, tier));
     }));
     const histories = historyResult.results as Array<{ applicationId: string }>;
     const deals = (dealResult.results as Array<Record<string, unknown>>).map((deal) => ({ ...deal, statusHistory: histories.filter((item) => item.applicationId === deal.id) }));

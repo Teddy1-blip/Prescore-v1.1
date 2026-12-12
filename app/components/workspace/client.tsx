@@ -14,7 +14,7 @@ import { EmptyHome, FullAccessNotice, WorkspaceDiagnosticBlock, date } from "./p
 import { useWorkspaceModel } from "./use-model";
 import { RecipientApplications } from "./source-operations";
 import {ClientBilling} from './billing';
-import {ClientShell,LivePage} from './approved/live-shell';
+import {ClientShell,LivePage} from './client-v2-workspace';
 import {Panel} from './client-insights';
 import {ClientOverview} from './client-launch-overview';
 import {FullCreditAnalysis,FinancingProducts,DebtPortfolio,ActionPlan} from './client-analysis';
@@ -48,7 +48,7 @@ export function clientSectionTitle(view:string){
 export default function ClientWorkspace(){
  return <ClientWorkspaceView/>;
 }
-export function ClientWorkspaceView({presentation='v2',asClient,adminMode=false}:{presentation?:'legacy'|'v2';asClient?:string;adminMode?:boolean}={}){
+export function ClientWorkspaceView({presentation='v2',asClient,adminMode=false}:{presentation?:'v2';asClient?:string;adminMode?:boolean}={}){
  const normalizedAsClient=(asClient??'').trim().toLowerCase();
  useEffect(()=>{
   if(!normalizedAsClient||typeof window==='undefined')return;

@@ -1,10 +1,10 @@
-import type { ExperimentalMethodology } from '../experimental/contracts.ts';
+import type { ExperimentalMethodology } from '../contracts/experiment.ts';
 import {activeFinancialSnapshots, currentFinancialSnapshots, financialSources} from "../financial-analysis/source-selection.ts";
 import {publicReceipt, type DecisionReceipt} from '../explainability/receipts.ts';
 import {checkoSummary} from '../../external/checko-summary.ts';
 import {activeLegalReceipt} from '../../legal-registry.ts';
 import {safeReason} from './diagnostics.ts';
-import type { AnalysisResult } from '../bank-intake.ts';
+import type { AnalysisResult } from '../contracts/bank-intake.ts';
 import type { CompanyProfileData } from '../../company-profile.ts';
 import type { SourceEnvelope } from '../contracts/sources.ts';
 import { analyzeCalendarCoverage } from '../source-foundation.ts';

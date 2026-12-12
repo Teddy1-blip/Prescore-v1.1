@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowRight, BriefcaseBusiness, Gauge, MessageSquareText,
 import { type AnalysisResult } from "../../../lib/prescore";
 import type {StatementScreeningResult} from "../../../lib/credit-engine/contracts/sources";
 import ApplicationChat from "../../dashboard/application-chat";
-import { useApplyApplication } from "./approved/live-shell";
+import { useApplyApplication } from "./client-v2-workspace";
 export type StoredAnalysis = { historyPurpose?: 'WORK' | 'QA'; id: string; companyName: string; companyInn: string; createdAt?: string; periodFrom?: string; periodTo?: string; bankNames?: string[]; viewTier?: string; screeningResults?: StatementScreeningResult[] };
 
 export function BrokerPermissions({analysisId}:{analysisId:string}){

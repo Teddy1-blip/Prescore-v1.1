@@ -1,5 +1,5 @@
 import type { CanonicalTransaction } from "../contracts/transactions.ts";
-import type { NormalizedTransaction, TransactionDirection } from "../bank-intake.ts";
+import type { NormalizedTransaction, TransactionDirection } from "../contracts/bank-intake.ts";
 import { INFRASTRUCTURE_VERSIONS } from "../contracts/sources.ts";
 
 export type LegacyTransactionFacts = Omit<NormalizedTransaction, "category" | "categoryConfidence" | "classificationEvidence">;

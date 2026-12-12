@@ -1,5 +1,5 @@
 import {currentFinancialSnapshots} from "../financial-analysis/source-selection.ts";
-import type { AnalysisResult } from "../bank-intake.ts";
+import type { AnalysisResult } from "../contracts/bank-intake.ts";
 import type { CompanyProfileData } from "../../company-profile.ts";
 import type { ReconciliationInput, ReconciliationShadowFields, ReconciliationRule } from "../contracts/reconciliation.ts";
 import { buildReconciliation } from "./engine.ts";

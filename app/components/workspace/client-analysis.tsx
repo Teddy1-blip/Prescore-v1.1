@@ -16,7 +16,7 @@ import {publicText} from '../../../lib/credit-engine/client-report/copy';
 import {indexGapGuidance,capacityGapGuidance,obligationScheduleGuidance} from '../../../lib/workspace/credit-coverage-guidance';
 import {RiskSections, ExpertiseSection, RecommendationsSection} from './profile-sections';
 import {DecisionHistory} from './client-decision-history';
-import {useApplyApplication} from './approved/live-shell';
+import {useApplyApplication} from './client-v2-workspace';
 
 export function FinancingProducts({model,embedded=false,showHeading=true}:{model:WorkspaceModelV1;embedded?:boolean;showHeading?:boolean}){
  const apply=useApplyApplication();

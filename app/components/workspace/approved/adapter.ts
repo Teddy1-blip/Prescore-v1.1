@@ -133,7 +133,7 @@ export function liveView(model: WorkspaceModelV1 | null, name: string, month: st
     score: number(report?.index.value?.value),
     scoreStatus:
       report?.index.status ??
-      (model?.entitlement === 'BASIC' ? 'Полный кредитный профиль доступен в FULL' : 'Ожидается расчёт'),
+      (model?.entitlement === 'FREE' ? 'Полный кредитный профиль доступен в FULL' : 'Ожидается расчёт'),
     components: (report?.index.components ?? []).flatMap((c) =>
       typeof c.score.value === 'number' && typeof c.maximum.value === 'number' && c.maximum.value > 0
         ? [{ label: c.label, score: c.score.value, max: c.maximum.value }]

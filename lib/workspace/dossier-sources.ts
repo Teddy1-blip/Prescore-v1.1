@@ -4,8 +4,19 @@ import {paymentFacts,settlementState,type LoggedSettlementEvent,type PaymentFact
 import {settlementPositions} from './settlement-positions.ts';
 import {canConfirmBureauReview,readBureau} from './bureau-review.ts';
 import {ledgerObservations} from './ledger-observations.ts';
-import {dossierDecisions} from './dossier-decisions.ts';
 import {verifiedCreditDocument} from './contract-portfolio.ts';
+
+export type DossierClaimProjection = {
+  id: string;
+  stage: string;
+  ruleIds: string[];
+  claimCode: string;
+  title: string;
+  text: string;
+  sourceIds: string[];
+  sources: Array<{ type: string; date: string; periods: Array<{ from?: string | null; to?: string | null; asOf?: string | null }> }>;
+  horizon?: string;
+};
 import type {SourceEnvelope} from '../credit-engine/contracts/sources.ts';
 import type {CreditHistoryReport} from '../credit-history.ts';
 import type {FinancialStatementSnapshot} from '../credit-engine/contracts/financial-statements.ts';
@@ -115,11 +126,8 @@ export function sourceProjection(rows:SourceRow[],inn:string,includeFull=true,in
   const bki=rows.flatMap(r=>r.payload.bki?.affectsCompanyDebt?[adaptUploadedBki(r.payload.bki,{companyInn:inn,source:r.payload.envelope})]:[]);
   const documents=rows.flatMap(row=>verifiedCreditDocument(row,inn)??[]);
   const ledger=ledgerObservations(rows,inn);
-  const relevant=rows.filter(r=>r.payload.snapshot||r.payload.bki?.affectsCompanyDebt||r.payload.publicProfile||r.kind==='DEBT_LEDGER'||r.payload.manualDebt||verifiedCreditDocument(r,inn));
   const asOf=[...ledger.map(o=>o.observedAt??''),...documents.map(d=>d.observedAt),...rows.flatMap(r=>r.payload.bki?.affectsCompanyDebt&&r.payload.bki.reportDate?[r.payload.bki.reportDate]:[])].sort().at(-1);
   const portfolio=(bki.length||documents.length||ledger.length)&&asOf?buildCreditPortfolio({companyInn:inn,asOfDate:asOf,creditHistorySnapshots:bki,documents,observations:ledger}):null;
-  const informationDate=[...relevant.map(r=>r.payload.envelope.receivedAt.slice(0,10)),...(asOf?[asOf]:[])].sort().at(-1);
-  const decisionPortfolio=includeFull&&includeDecisions&&informationDate?buildCreditPortfolio({companyInn:inn,asOfDate:informationDate,creditHistorySnapshots:bki,documents,observations:ledger}):null;
   const history:LoggedSettlementEvent[]=rows.flatMap(r=>r.payload.settlementEvent?[{...r.payload.settlementEvent,id:r.id,recordedAt:r.payload.envelope.receivedAt}]:[]);
   const bankPayments=new Map<string,PaymentFact|null>();
   for(const p of rows.flatMap(r=>r.payload.bankPayments??[])){
@@ -146,7 +154,7 @@ export function sourceProjection(rows:SourceRow[],inn:string,includeFull=true,in
     counterpartyChecks:includeFull?rows.flatMap(r=>r.payload.counterpartyCheck?[r.payload.counterpartyCheck]:[]).sort((a,b)=>b.fetchedAt.localeCompare(a.fetchedAt)):[],
     sheets:includeFull?rows.flatMap(r=>r.payload.calendarSheet?[{id:r.id,name:r.payload.envelope.fileName??'График',rows:r.payload.calendarSheet,confirmed:Object.keys(r.payload.sheetEntries??{}).map(Number)}]:[]):[],
     calendar:rows.flatMap(r=>r.payload.calendar?[r.payload.calendar]:Object.values(r.payload.sheetEntries??{})).sort((a,b)=>a.date.localeCompare(b.date)),
-    matrix,financial,claims:informationDate&&decisionPortfolio?dossierDecisions(relevant,inn,financialAnalysis,decisionPortfolio,informationDate):[],
+    matrix,financial,claims:[] as DossierClaimProjection[],
     schedule:portfolio?.obligations.flatMap(o=>o.schedule.filter(e=>e.dueDate).map(e=>({id:e.scheduledEventId,obligationId:o.obligationId,exposure:o.exposureClass,status:e.status,date:e.dueDate!,type:e.type,amount:e.amount.value,creditor:o.identity.creditorName.value,contract:o.identity.contractNumber.value,sourceIds:o.sourceIds})))??[],
     lines:selected.map(s=>({id:s.snapshotId,sourceId:s.sourceId,rows:[...Object.values(s.balance),...Object.values(s.income)].filter(v=>v.rawCode&&v.rawValue!=null).map(v=>({code:v.rawCode!,raw:v.rawValue!,scale:s.confirmedScale}))})),
     portfolioAsOf:asOf??null,
