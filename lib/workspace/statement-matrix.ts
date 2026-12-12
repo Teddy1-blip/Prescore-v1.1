@@ -82,8 +82,9 @@ export function validStatementPeriod(p:FinancialStatementSnapshot['period']){
   }
   if(p.flowPeriodType==='STANDALONE_PERIOD'){
     const startMonth=Number(p.from!.slice(5,7));
-    return startMonth>=1&&startMonth<=endMonth&&p.from===`${year}-${String(startMonth).padStart(2,'0')}-01`
-      &&p.monthsCovered===endMonth-startMonth+1&&p.monthsCovered>=1&&p.monthsCovered<=11;
+    const months=endMonth-startMonth+1;
+    return startMonth>=1&&startMonth<=endMonth&&months>=1&&months<=11
+      &&p.from===`${year}-${String(startMonth).padStart(2,'0')}-01`&&p.monthsCovered===months;
   }
   return p.flowPeriodType==='UNKNOWN';
 }
