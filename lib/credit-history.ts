@@ -513,6 +513,15 @@ function parseModernNbkiObligations(text: string, pageBreaks: number[]): CreditO
 
     const creditor = (block.match(/(?:Наименование источника|Кредитор):\s*([^\n]+)/i)?.[1]?.trim() || "Кредитор НБКИ").replace(/\s{2,}.*$/, "");
     const existing = byUid.get(uid);
+    const fieldProvenance: NonNullable<CreditObligation["fieldProvenance"]> = {
+      ...(existing?.fieldProvenance ?? {}),
+    };
+    if (overdueAmount === 0) {
+      fieldProvenance.overdueAmount = { origin: "REPORTED", value: 0, reference: `NBKI УИд ${uid} Просроченная задолженность: 0` };
+    }
+    if (outstandingPrincipal === 0) {
+      fieldProvenance.principalOutstanding = { origin: "REPORTED", value: 0, reference: `NBKI УИд ${uid} Срочная задолженность: 0` };
+    }
     const obligation: CreditObligation = {
       id: `nbki-uid-${uid}`,
       creditor: existing?.creditor && existing.creditor !== "Кредитор НБКИ" ? existing.creditor : creditor,
@@ -533,11 +542,7 @@ function parseModernNbkiObligations(text: string, pageBreaks: number[]): CreditO
       rateLabel: existing?.rateLabel ?? "Ставка не указана",
       overdueAmount: overdueAmount ?? existing?.overdueAmount ?? null,
       maxDelinquencyDays: existing?.maxDelinquencyDays ?? null,
-      fieldProvenance: {
-        ...(existing?.fieldProvenance ?? {}),
-        ...(overdueAmount === 0 ? { overdueAmount: { origin: "REPORTED" as const, value: 0, reference: `NBKI УИд ${uid} Просроченная задолженность: 0` } } : {}),
-        ...(outstandingPrincipal === 0 ? { principalOutstanding: { origin: "REPORTED" as const, value: 0, reference: `NBKI УИд ${uid} Срочная задолженность: 0` } } : {}),
-      },
+      fieldProvenance,
       paymentQuality: delinquencyQuality(existing?.maxDelinquencyDays ?? null, overdueAmount ?? existing?.overdueAmount ?? null),
       collateral: "",
       guaranteeAmount: isGuarantee ? (nominal ?? existing?.guaranteeAmount ?? null) : null,
@@ -554,7 +559,7 @@ function parseNbkiReport(source: string, fileName: string): CreditHistoryReport 
   const tableHeaders = [...text.matchAll(/(?:^|\n)\s*Счет\s+Договор\s+Состояние\s+Баланс\s*\n/g)];
   const simpleHeaders = [...text.matchAll(/(?:^|\n)\s*(?:Счет\s*\n\s*)?Вид:/g)];
   const headers = tableHeaders.length > 1 ? tableHeaders : simpleHeaders;
-  const pageBreaks = [...text.matchAll(/\f/g)].map(match => match.index);
+  const pageBreaks = [...text.matchAll(/\f/g)].map(match => match.index ?? 0);
   let page = 1;
   const parsed = headers.map((match, index) => {
     const offset = match.index + match[0].search(/\S/);
