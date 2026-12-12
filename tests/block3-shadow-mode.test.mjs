@@ -23,11 +23,11 @@ test("Block 3 runs in shadow mode without changing the Block 2 authoritative res
   const result = analyzeBankStatement(block2StatementFixture(), "block3.txt");
   const repeated = analyzeBankStatement(block2StatementFixture(), "block3-repeat.txt");
   assert.deepEqual(authoritativeProjection(repeated), authoritativeProjection(result));
-  assert.equal(result.score, 872);
-  assert.equal(result.grade, "A");
-  assert.equal(result.readiness, "Высокая готовность");
-  assert.equal(result.metrics.estimatedLimitMin, 1_283_000);
-  assert.equal(result.metrics.estimatedLimitMax, 2_636_000);
+  assert.equal(result.score, 0);
+  assert.equal(result.grade, "—");
+  assert.equal(result.readiness, "Недостаточно данных");
+  assert.equal(result.metrics.operatingInflow, 6_900_000);
+  assert.equal(result.metrics.currentMonthlyDebtPayment, 180_000);
   assert.equal(result.classification?.version, "PRESCORE-TX-CLASSIFIER-2.0.0-SHADOW");
   assert.equal(result.classification?.total, 44);
   assert.ok(result.transactions.every((item) => item.classification?.ruleCode));

@@ -1,14 +1,6 @@
 import { BALANCE_CODES, INCOME_CODES, type QuarterlyFinancialMetadata } from "./credit-engine/contracts/financial-statements.ts";
 import { parseFinancialPeriod } from "./credit-engine/financial-analysis/periods.ts";
 
-export type QuarterlyFactor = {
-  severity: "critical" | "warning" | "info";
-  title: string;
-  evidence: string;
-  bankImpact: string;
-  nextStep: string;
-};
-
 export type QuarterlyFinancialReport = {
   id: string;
   fileName: string;
@@ -35,18 +27,6 @@ export type QuarterlyFinancialReport = {
     currentLiabilities: number | null;
     payables: number | null;
   };
-  ratios: {
-    currentLiquidity: number | null;
-    autonomy: number | null;
-    receivablesToAssets: number | null;
-    payablesToRevenue: number | null;
-    netWorkingCapital: number | null;
-  };
-  verdictCode: "STOP" | "HIGH_RISK" | "REVIEW" | "READY";
-  verdict: string;
-  conclusion: string;
-  submissionAdvice: string;
-  factors: QuarterlyFactor[];
   warnings: string[];
 };
 
@@ -151,15 +131,6 @@ function valueAfterLabel(lines: string[], patterns: RegExp[], expectedCode?: str
   return null;
 }
 
-function round(value: number, digits = 2) {
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
-}
-
-function ratio(a: number | null, b: number | null, multiplier = 1) {
-  return a == null || b == null || b === 0 ? null : round(a / b * multiplier);
-}
-
 function detectPeriod(text: string) {
   const explicit = text.match(/(?:за|по состоянию на)\s+([^\n]{3,55}?(?:20\d{2}))/i)?.[1];
   if (explicit) return explicit.replace(/\s+/g, " ").trim();
@@ -175,10 +146,6 @@ function detectCompany(text: string) {
   return { companyName, companyInn };
 }
 
-function money(value: number | null) {
-  return value == null ? "нет данных" : new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 }).format(value);
-}
-
 export function parseQuarterlyReportText(text: string, fileName: string): QuarterlyFinancialReport {
   // PDF/Excel text can use thin grouping spaces and typographic minus signs.
   // Only a sign attached to a numeric amount is normalized; bare dash cells
@@ -189,7 +156,7 @@ export function parseQuarterlyReportText(text: string, fileName: string): Quarte
   const lines = normalized.split("\n").map((line) => line.trimStart().replace(/[ ]+$/, "")).filter(Boolean);
   const markerCount = ["баланс", "актив", "выруч", "прибыл", "дебитор", "кредитор"].filter((marker) => normalized.toLowerCase().includes(marker)).length;
   if (normalized.replace(/\s/g, "").length < 180 || markerCount < 2) {
-    throw new Error("В файле не найден читаемый финансовый текст. PDF, вероятно, является сканом или фотографией. Выгрузите текстовый PDF либо Excel (.xlsx/.csv). OCR в этом модуле не используется.");
+    throw new Error("В файле не найден читаемый финансовый текст. PDF, вероятно, является сканом или фотографией. Выгрузите текстовый PDF либо Excel (.xlsx/.csv).");
   }
   const lower = normalized.toLowerCase();
   const subject = detectCompany(normalized);
@@ -210,71 +177,11 @@ export function parseQuarterlyReportText(text: string, fileName: string): Quarte
     const fallback = raw ?? valueAfterLabel(lines, labels[key], codes[key]);
     values[key] = fallback == null ? null : fallback * unitScale;
   }
-  if (values.netAssets == null && values.equity != null) values.netAssets = values.equity;
 
   const recognized = Object.values(values).filter((value) => value !== null).length;
   if (recognized < 5 || values.assets == null) {
     throw new Error("Структура отчётности пока не распознана надёжно. Нужны формы с кодами строк бухгалтерского баланса и отчёта о финансовых результатах либо Excel с подписанными строками.");
   }
-
-  const currentLiquidity = ratio(values.currentAssets, values.currentLiabilities);
-  const autonomy = ratio(values.equity, values.assets, 100);
-  const receivablesToAssets = ratio(values.receivables, values.assets);
-  const payablesToRevenue = ratio(values.payables, values.revenue);
-  const netWorkingCapital = values.currentAssets == null || values.currentLiabilities == null ? null : values.currentAssets - values.currentLiabilities;
-  const factors: QuarterlyFactor[] = [];
-  const critical = (title: string, evidence: string, bankImpact: string, nextStep: string) => factors.push({ severity: "critical", title, evidence, bankImpact, nextStep });
-  const warning = (title: string, evidence: string, bankImpact: string, nextStep: string) => factors.push({ severity: "warning", title, evidence, bankImpact, nextStep });
-
-  if ((values.netAssets ?? values.equity ?? 0) <= 0) critical(
-    "Отрицательные или нулевые чистые активы",
-    `Чистые активы / капитал: ${money(values.netAssets ?? values.equity)}.`,
-    "Для многих программ необеспеченного кредитования это формальный стоп-фактор независимо от оборота по счетам.",
-    "Не направлять данный комплект до проверки бухгалтером корректности строк и подтверждения подписанной версии отчётности.",
-  );
-  if ((values.netProfit ?? 0) < 0) critical(
-    "Отрицательный финансовый результат",
-    `Чистый результат промежуточного периода: ${money(values.netProfit)}.`,
-    "Банк может сделать вывод об отсутствии источника обслуживания нового долга и сформировать отрицательное решение.",
-    "До подачи подготовить документальное объяснение результата и проверить, отражает ли файл завершённый отчётный период.",
-  );
-  if (currentLiquidity != null && currentLiquidity < 0.8) critical(
-    "Дефицит текущей ликвидности",
-    `Оборотные активы покрывают краткосрочные обязательства с коэффициентом ${currentLiquidity}.`,
-    "Высока вероятность отказа либо требования ликвидного обеспечения.",
-    "Проверить расшифровки краткосрочных обязательств, дебиторки и запасов до направления файла кредитору.",
-  );
-  else if (currentLiquidity != null && currentLiquidity < 1.2) warning(
-    "Ликвидность ниже комфортного банковского ориентира",
-    `Коэффициент текущей ликвидности: ${currentLiquidity}.`,
-    "Расчётный лимит может быть снижен; возможен запрос дополнительного обеспечения.",
-    "Приложить расшифровки оборотных активов и сроков погашения обязательств.",
-  );
-  if (receivablesToAssets != null && receivablesToAssets >= 0.65) critical(
-    "Баланс перегружен дебиторской задолженностью",
-    `Дебиторка составляет ${Math.round(receivablesToAssets * 100)}% активов.`,
-    "Без подтверждения качества и сроков взыскания банк может исключить существенную часть активов из расчёта и отказать.",
-    "Нужны реестр дебиторов, сроки, просрочка и документы по крупнейшим суммам; сам показатель в отчётности не корректируется ради подачи.",
-  );
-  else if (receivablesToAssets != null && receivablesToAssets >= 0.45) warning(
-    "Высокая доля дебиторской задолженности",
-    `Дебиторка составляет ${Math.round(receivablesToAssets * 100)}% активов.`,
-    "Кредитный аналитик будет отдельно оценивать реальность взыскания и концентрацию на покупателях.",
-    "Подготовить расшифровку дебиторки и подтвердить последующие оплаты выписками.",
-  );
-  if (payablesToRevenue != null && payablesToRevenue >= 0.6) warning(
-    "Кредиторская задолженность велика относительно выручки периода",
-    `Кредиторка / выручка: ${Math.round(payablesToRevenue * 100)}%.`,
-    "Банк может трактовать показатель как финансирование оборота за счёт поставщиков и риск кассового разрыва.",
-    "Проверить период сопоставления и предоставить расшифровку сроков и просроченной кредиторки.",
-  );
-  if (netWorkingCapital != null && netWorkingCapital < 0) warning(
-    "Отрицательный чистый оборотный капитал",
-    `Оборотных активов меньше краткосрочных обязательств на ${money(Math.abs(netWorkingCapital))}.`,
-    "Новая долговая нагрузка может быть признана несоответствующей структуре баланса.",
-    "Сопоставить сроки дебиторки и кредиторки и подтвердить источники погашения выписками и контрактами.",
-  );
-  if (!factors.length) factors.push({ severity: "info", title: "Явных отказных показателей не выявлено", evidence: "Капитал, прибыль и текущая ликвидность не формируют автоматический стоп.", bankImpact: "Файл можно использовать как дополнительный источник после сверки с годовой БФО и выписками.", nextStep: "Подтвердить период, подпись и полноту форм отчётности." });
 
   const balanceLiabilities = [values.equity, values.longTermLiabilities, values.currentLiabilities].every((value) => value !== null)
     ? (values.equity ?? 0) + (values.longTermLiabilities ?? 0) + (values.currentLiabilities ?? 0) : null;
@@ -282,17 +189,6 @@ export function parseQuarterlyReportText(text: string, fileName: string): Quarte
   const warnings: string[] = [];
   if (!scaleConfirmed) warnings.push("Единица измерения не найдена явно; проверьте масштаб сумм.");
   if (balanceGap != null && balanceGap > 0.03) warnings.push(`Баланс не сошёлся на ${Math.round(balanceGap * 100)}%; требуется проверить распознанные колонки и исходный файл.`);
-  const hasFormalStop = (values.netAssets ?? values.equity ?? 0) <= 0;
-  const criticalCount = factors.filter((factor) => factor.severity === "critical").length;
-  const warningCount = factors.filter((factor) => factor.severity === "warning").length;
-  const verdictCode = hasFormalStop ? "STOP" : criticalCount ? "HIGH_RISK" : warningCount ? "REVIEW" : "READY";
-  const verdict = verdictCode === "STOP" ? "По этому балансу вероятен формальный отказ"
-    : verdictCode === "HIGH_RISK" ? "По текущему отчёту вероятность отказа высокая"
-    : verdictCode === "REVIEW" ? "Подача возможна только после проверки расшифровок"
-    : "Явных отказных показателей в квартальном отчёте не выявлено";
-  const submissionAdvice = verdictCode === "READY"
-    ? "Отчёт можно включать в досье после проверки периода, подписей и сверки с официальной БФО и банковскими оборотами."
-    : "Прескор не рекомендует направлять именно этот комплект в банк без предварительной внутренней проверки. Речь не об изменении отчётности: банк должен получить достоверные данные, а клиенту важно заранее понимать вероятный результат их оценки.";
   const parserConfidence = Math.max(45, Math.min(98, Math.round(50 + recognized / 12 * 40 - warnings.length * 7)));
   return {
     id: globalThis.crypto?.randomUUID?.() ?? `quarter-${Date.now()}`,
@@ -320,9 +216,6 @@ export function parseQuarterlyReportText(text: string, fileName: string): Quarte
       reportedNetAssetsLabel: lines.find((line) => labels.netAssets.some((pattern) => pattern.test(line)))?.match(/чистые активы/i)?.[0],
       period: parseFinancialPeriod(normalized),
     },
-    values, ratios: { currentLiquidity, autonomy, receivablesToAssets, payablesToRevenue, netWorkingCapital },
-    verdictCode, verdict,
-    conclusion: `Распознано ${recognized} ключевых строк. Активы ${money(values.assets)}, капитал ${money(values.equity)}, выручка ${money(values.revenue)}, чистый результат ${money(values.netProfit)}.`,
-    submissionAdvice, factors, warnings,
+    values, warnings,
   };
 }

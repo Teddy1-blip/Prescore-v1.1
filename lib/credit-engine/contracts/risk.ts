@@ -1,4 +1,4 @@
-import type { AnalysisResult } from "../../prescore.ts";
+import type { AnalysisResult } from "../bank-intake.ts";
 import type { CompanyProfileData } from "../../company-profile.ts";
 export const RISK_ENGINE_VERSION = "PRESCORE-RISK-ENGINE-1.0.0-SHADOW";
 export const RISK_REGISTRY_VERSION = "PRESCORE-RISK-RULES-1.0.0-PRE-CALIBRATION";

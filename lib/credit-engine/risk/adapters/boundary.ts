@@ -1,5 +1,5 @@
 import type {BankStatementMetricsV2} from '../../contracts/metrics.ts';
-import type {AnalysisResult} from '../../../prescore.ts';
+import type {AnalysisResult} from '../../bank-intake.ts';
 import {fact,adequate} from '../common.ts';
 // Ratios measured on complete months. Never combine a partial-month numerator and a full-month denominator.
 export function boundaryFacts(a:AnalysisResult,bank:BankStatementMetricsV2,sourceIds:string[]) {

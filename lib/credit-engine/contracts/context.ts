@@ -1,4 +1,4 @@
-import type { AnalysisResult } from '../../prescore.ts';
+import type { AnalysisResult } from '../bank-intake.ts';
 import type { CompanyProfileData } from '../../company-profile.ts';
 import type { RiskAssessmentV1, RiskEvidenceRef } from './risk.ts';
 export const CONTEXT_ENGINE_VERSION='PRESCORE-CONTEXT-ENGINE-1.0.0-SHADOW';

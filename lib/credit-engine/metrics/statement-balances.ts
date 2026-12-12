@@ -1,4 +1,4 @@
-import type {NormalizedTransaction} from '../../prescore.ts';
+import type {NormalizedTransaction} from '../bank-intake.ts';
 
 export type BalanceSection = {
   account: string;

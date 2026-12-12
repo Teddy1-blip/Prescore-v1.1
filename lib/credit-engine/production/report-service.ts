@@ -1,7 +1,7 @@
 import {savedCanonicalInput} from "../../workspace/financing-request.ts";
 import {diagnostic, inputSummary} from './diagnostics.ts';
 import { publicCanonicalModel } from './public-model.ts';
-import type { AnalysisResult } from '../../prescore.ts';
+import type { AnalysisResult } from '../bank-intake.ts';
 import type { CompanyProfileData } from '../../company-profile.ts';
 import { buildCanonicalCreditAnalysis, CanonicalUnavailable } from './orchestrator.ts';
 

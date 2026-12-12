@@ -4,7 +4,7 @@ import {publicReceipt, type DecisionReceipt} from '../explainability/receipts.ts
 import {checkoSummary} from '../../external/checko-summary.ts';
 import {activeLegalReceipt} from '../../legal-registry.ts';
 import {safeReason} from './diagnostics.ts';
-import type { AnalysisResult } from '../../prescore.ts';
+import type { AnalysisResult } from '../bank-intake.ts';
 import type { CompanyProfileData } from '../../company-profile.ts';
 import type { SourceEnvelope } from '../contracts/sources.ts';
 import { analyzeCalendarCoverage } from '../source-foundation.ts';

@@ -125,7 +125,7 @@ test("annual and interim are not comparable", () => assert.equal(comparePeriods(
 test("quarterly parser adds metadata without net assets proxy leak", () => {
   const r = parseQuarterlyReportText(quarterlyText(), "quarter.xlsx");
   const s = adaptQuarterlyReport(r, source({ sourceType: "QUARTERLY" }));
-  assert.equal(r.values.netAssets, r.values.equity);
+  assert.equal(r.values.netAssets, null);
   assert.equal(s.reportedNetAssets.value, null); assert.equal(s.equityNetAssetsProxy.origin, "PROXY");
   assert.equal(s.balance.SHORT_TERM_BORROWINGS.value, 0);
   assert.equal(s.income.INTEREST_EXPENSE.value, 50_000);
@@ -242,10 +242,11 @@ test("legacy financial comparison aligns units and exposes missing semantics", (
   assert.equal(c.comparisons.find(v => v.metric === "autonomy").absoluteDiff, 0);
   const debt = c.comparisons.find(v => v.metric === "debtToEquity"); assert.equal(debt.v2Value, null); assert.equal(debt.definitionChanged, true); assert.ok(debt.reasonCodes.includes("MISSING_NOT_ZERO"));
 });
-test("quarterly comparison uses authoritative parsed ratios, never verdicts", () => {
+test("quarterly comparison uses canonical v2 ratios without legacy verdicts or ratios", () => {
   const r = parseQuarterlyReportText(quarterlyText(), "q.xlsx"); const fields = quarterlyFinancialShadow(r, source({ sourceType: "QUARTERLY" }));
   assert.equal(fields.financialMetricsComparison.comparisons.length, 5);
-  assert.ok(fields.financialMetricsComparison.comparisons.every(c => c.legacyValue === null ? c.v2Value === null : c.absoluteDiff === 0));
+  assert.ok(fields.financialMetricsComparison.comparisons.every(c => c.legacyValue === null));
+  assert.ok(fields.financialMetricsComparison.comparisons.some(c => c.v2Value !== null));
 });
 test("shadow addition preserves complete authoritative result and Block 4", () => {
   const baseline = analyzeBankStatement(block2StatementFixture(), "block5.txt");
@@ -255,12 +256,12 @@ test("shadow addition preserves complete authoritative result and Block 4", () =
   const { financialAnalysisV2, financialStatementsV2, financialMetricsComparison, financialShadowWarnings, ...legacy } = result;
   assert.deepEqual(financialShadowWarnings, []);
   assert.ok(financialAnalysisV2); assert.ok(financialStatementsV2); assert.ok(financialMetricsComparison);
-  assert.deepEqual(legacy, baseline); assert.equal(result.score, 872); assert.equal(result.grade, "A"); assert.equal(result.readiness, "Высокая готовность");
-  assert.equal(result.metrics.estimatedLimitMin, 1_283_000); assert.equal(result.metrics.estimatedLimitMax, 2_636_000);
+  assert.deepEqual(legacy, baseline); assert.equal(result.score, 0); assert.equal(result.grade, "—"); assert.equal(result.readiness, "Недостаточно данных");
+  assert.equal(result.metrics.operatingInflow, 6_900_000); assert.equal(result.metrics.estimatedLimitMin, 0); assert.equal(result.metrics.estimatedLimitMax, 0);
   assert.deepEqual(analysisView(result, "FREE"), analysisView(baseline, "FREE"));
   assert.ok(analysisForStorage(result).financialAnalysisV2);
 });
-test("old stored AnalysisResult without optional fields still loads", () => { const old = JSON.parse(JSON.stringify(analyzeBankStatement(block2StatementFixture(), "old.txt"))); assert.equal(analysisView(old, "FULL").score, 872); assert.equal(analysisForStorage(old).financialAnalysisV2, undefined); });
+test("old stored AnalysisResult without optional fields still loads", () => { const old = JSON.parse(JSON.stringify(analyzeBankStatement(block2StatementFixture(), "old.txt"))); assert.equal(analysisView(old, "FULL").metrics.operatingInflow, 6_900_000); assert.equal(analysisForStorage(old).financialAnalysisV2, undefined); });
 test("shadow invalid-company failure cannot overwrite authoritative metrics", () => { const r = parseQuarterlyReportText(quarterlyText(), "q.xlsx"); const f = quarterlyFinancialShadow(r, source({ sourceType: "QUARTERLY", companyInn: "other" })); assert.deepEqual(Object.keys(f).sort(), ["financialAnalysisV2", "financialMetricsComparison", "financialShadowWarnings", "financialStatementsV2"].sort()); assert.ok(f.financialShadowWarnings); });
 test("parser confidence caps quality while original envelope is preserved", () => { const s = snap({}, 2025, { parserConfidence: 50 }); assert.deepEqual(s.source, source()); assert.equal(analyzeFinancialPeriod(s).quality.confidence, "LOW"); });
 test("comparison overflow cannot serialize as an unexplained null", () => { const a = buildFinancialAnalysis([snap()]); a.latestAnnual.capitalStructure.equityRatio.value = 1e308; const c = compareFinancialMetrics(a, { autonomy: 50 }, "BFO").comparisons.find(c => c.metric === "autonomy"); assert.equal(c.v2Value, null); assert.ok(c.reasonCodes.includes("NON_FINITE_RESULT")); });

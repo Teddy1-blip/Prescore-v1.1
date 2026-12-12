@@ -31,7 +31,7 @@ export function quarterlyFinancialShadow(report: QuarterlyFinancialReport, sourc
       && s.period.kind === snapshot.period.kind && s.period.flowPeriodType === snapshot.period.flowPeriodType && s.period.from === snapshot.period.from
       && s.period.to === snapshot.period.to && s.period.asOf === snapshot.period.asOf)), snapshot];
     const analysis = buildFinancialAnalysis(snapshots);
-    return { financialStatementsV2: snapshots, financialAnalysisV2: analysis, financialMetricsComparison: compareFinancialMetrics(analysis, report.ratios, source.sourceType === "BFO" ? "BFO" : "QUARTERLY", snapshot.snapshotId), financialShadowWarnings: [] };
+    return { financialStatementsV2: snapshots, financialAnalysisV2: analysis, financialMetricsComparison: compareFinancialMetrics(analysis, {}, source.sourceType === "BFO" ? "BFO" : "QUARTERLY", snapshot.snapshotId), financialShadowWarnings: [] };
   } catch {
     // Clear stale shadow results; the authoritative report still succeeds.
     return { financialStatementsV2: undefined, financialAnalysisV2: undefined, financialMetricsComparison: undefined, financialShadowWarnings: ["FINANCIAL_SHADOW_SOURCE_UNAVAILABLE"] };

@@ -1,5 +1,5 @@
 import { parseCreditHistoryText, type CreditHistoryReport, type CreditSubjectRelationship } from "../credit-history.ts";
-import type { AnalysisResult, NormalizedTransaction } from "../prescore";
+import type { AnalysisResult, NormalizedTransaction } from "./bank-intake.ts";
 import { parseQuarterlyReportText, type QuarterlyFinancialReport } from "../quarterly-report.ts";
 import {
   INFRASTRUCTURE_VERSIONS,

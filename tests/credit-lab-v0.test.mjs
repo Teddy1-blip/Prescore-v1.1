@@ -131,7 +131,7 @@ test('JSON serialization preserves full run',()=>assert.deepEqual(JSON.parse(JSO
 test('injected evaluator failure isolated',()=>assert.equal(runCreditLabCase(entry(),{evaluate(){throw Error('experimental')}}).result,'FAIL'));
 test('injected adapter failure isolated',()=>assert.equal(runCreditLabCase(entry(1),{adapt(){throw Error('experimental')}}).result,'FAIL'));
 test('injected rule registry changes no production rule',()=>{const before=RISK_RULE_REGISTRY.map(r=>[r.code,r.version]);const r=runCreditLabCase(entry(),{rules:[]});assert.equal(r.riskAssessment.evaluations.length,0);assert.deepEqual(RISK_RULE_REGISTRY.map(r=>[r.code,r.version]),before);});
-test('production parity remains 872 A readiness and limits',()=>{const a=analyzeBankStatement(block2StatementFixture());assert.equal(a.score,872);assert.equal(a.grade,'A');assert.equal(a.readiness,'Высокая готовность');assert.equal(a.metrics.estimatedLimitMin,1283000);assert.equal(a.metrics.estimatedLimitMax,2636000);assert.equal('creditLab' in a,false);});
+test('production parity keeps neutral legacy fields and canonical operating inflow',()=>{const a=analyzeBankStatement(block2StatementFixture());assert.equal(a.score,0);assert.equal(a.grade,'—');assert.equal(a.readiness,'Недостаточно данных');assert.equal(a.metrics.estimatedLimitMin,0);assert.equal(a.metrics.estimatedLimitMax,0);assert.equal(a.metrics.operatingInflow,6900000);assert.equal('creditLab' in a,false);});
 
 test('representative Credit Lab performance: 1000 direct, 200 source, 1000-run comparison',t=>{
  const measured=[];
