@@ -69,19 +69,20 @@ function monthEndDate(year:number,month:number){
   return `${year}-${String(month).padStart(2,'0')}-${String(lastDay).padStart(2,'0')}`;
 }
 export function validStatementPeriod(p:FinancialStatementSnapshot['period']){
-  if(!validDate(p.asOf)||p.year!==Number(p.asOf!.slice(0,4)))return false;
+  const year=p.year;
+  if(year===null||!validDate(p.asOf)||year!==Number(p.asOf!.slice(0,4)))return false;
   if(p.kind==='SNAPSHOT')return p.flowPeriodType==='UNKNOWN';
-  if(!validDate(p.from)||!validDate(p.to)||p.to!==p.asOf||p.from!>p.to!||p.from!.slice(0,4)!==String(p.year))return false;
-  if(p.kind==='ANNUAL')return p.flowPeriodType==='FULL_YEAR'&&p.monthsCovered===12&&p.from===p.year+'-01-01'&&p.to===p.year+'-12-31';
+  if(!validDate(p.from)||!validDate(p.to)||p.to!==p.asOf||p.from!>p.to!||p.from!.slice(0,4)!==String(year))return false;
+  if(p.kind==='ANNUAL')return p.flowPeriodType==='FULL_YEAR'&&p.monthsCovered===12&&p.from===year+'-01-01'&&p.to===year+'-12-31';
   if(p.kind!=='INTERIM')return false;
   const endMonth=Number(p.to!.slice(5,7));
-  if(endMonth<1||endMonth>12||p.to!==monthEndDate(p.year,endMonth))return false;
+  if(endMonth<1||endMonth>12||p.to!==monthEndDate(year,endMonth))return false;
   if(p.flowPeriodType==='CUMULATIVE_YTD'){
-    return p.from===p.year+'-01-01'&&p.monthsCovered===endMonth;
+    return p.from===year+'-01-01'&&p.monthsCovered===endMonth;
   }
   if(p.flowPeriodType==='STANDALONE_PERIOD'){
     const startMonth=Number(p.from!.slice(5,7));
-    return startMonth>=1&&startMonth<=endMonth&&p.from===`${p.year}-${String(startMonth).padStart(2,'0')}-01`
+    return startMonth>=1&&startMonth<=endMonth&&p.from===`${year}-${String(startMonth).padStart(2,'0')}-01`
       &&p.monthsCovered===endMonth-startMonth+1&&p.monthsCovered>=1&&p.monthsCovered<=11;
   }
   return p.flowPeriodType==='UNKNOWN';

@@ -1,6 +1,8 @@
 import {execFile} from 'node:child_process';
 import {resolve} from 'node:path';
 import { strFromU8, unzipSync } from "fflate";
+import { decodeXmlEntities, excelSerialToIsoDate, parseXlsxDateStyles, parseXlsxWorksheetXml } from "./xlsx-dates.ts";
+export { excelSerialToIsoDate, parseXlsxDateStyles, parseXlsxWorksheetXml };
 
 export type PdfTextItem = { str?: string; width?: number; transform?: number[] };
 
@@ -60,9 +62,6 @@ export async function extractPdfText(bytes: Uint8Array, maxPages = Number.POSITI
   const pages=await mapPdfPages(bytes,maxPages,preserveColumns,async text=>text);
   return pages.join("\n\f\n");
 }
-
-import { decodeXmlEntities, excelSerialToIsoDate, parseXlsxDateStyles, parseXlsxWorksheetXml } from "./xlsx-dates.ts";
-export { excelSerialToIsoDate, parseXlsxDateStyles, parseXlsxWorksheetXml };
 
 /** Retain worksheet and physical row identity for source-evidence review.
  * Legacy extractXlsxRows stays flattening for backward compatibility.

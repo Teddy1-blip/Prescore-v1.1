@@ -43,6 +43,7 @@ export type FinancialStatementSnapshot = {
   reportedNetAssets: FinancialStatementValue;
   equityNetAssetsProxy: FinancialStatementValue;
   quality: { parserConfidence: number | null; completeness: number; warnings: string[] };
+  scaleConfidence?: "CONFIRMED" | "ASSUMED";
 };
 // Optional parser metadata only; legacy values, ratios and verdicts remain untouched.
 export type QuarterlyFinancialMetadata = {
