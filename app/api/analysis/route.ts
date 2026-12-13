@@ -68,12 +68,7 @@ export async function POST(request: Request) {
     const env = getRuntime();
     type Statement = { bind: (...values: unknown[]) => Statement; run: () => Promise<unknown>; first: <T = unknown>() => Promise<T | null> };
     const db = env.DB as unknown as { prepare: (query: string) => Statement; batch: (statements: Statement[]) => Promise<Array<{ results: unknown[] }>> };
-    await db.prepare(`CREATE TABLE IF NOT EXISTS analyses (
-      id TEXT PRIMARY KEY, company_name TEXT NOT NULL, company_inn TEXT NOT NULL DEFAULT '', file_name TEXT NOT NULL,
-      period_from TEXT NOT NULL, period_to TEXT NOT NULL, score INTEGER NOT NULL, grade TEXT NOT NULL,
-      readiness TEXT NOT NULL, payload TEXT NOT NULL, owner_email TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`).run();
-    try { await db.prepare("ALTER TABLE analyses ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''").run(); } catch { /* already migrated */ }
+    // Schema is managed exclusively by SQL migrations (lib/db/migrations/0001..0013).
     if(body.dossierId){
         const selected=await ownedDossier(env.DB.pool,user.email,body.dossierId);
         if(!validInn(result.companyInn)||selected?.inn!==result.companyInn)return Response.json({error:'ИНН выписки не совпадает с выбранным досье.'},{status:409});

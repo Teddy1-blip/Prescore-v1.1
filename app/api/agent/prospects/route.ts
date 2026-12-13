@@ -10,24 +10,8 @@ type RuntimeDatabase = { prepare: (query: string) => PreparedStatement; batch: (
 async function database() { const env = getRuntime(); return env.DB as unknown as RuntimeDatabase; }
 
 async function ensureSchema(db: RuntimeDatabase) {
-  await db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_accounts (user_email TEXT PRIMARY KEY, agent_code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_leads (id TEXT PRIMARY KEY, agent_code TEXT NOT NULL, company_name TEXT NOT NULL, company_inn TEXT NOT NULL DEFAULT '', contact_name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'Реферальная ссылка', status TEXT NOT NULL DEFAULT 'Новый клиент', subscription_status TEXT NOT NULL DEFAULT 'Ожидает оплаты', consent_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_applications (id TEXT PRIMARY KEY, agent_code TEXT NOT NULL, lead_id TEXT NOT NULL, analysis_id TEXT NOT NULL DEFAULT '', company_name TEXT NOT NULL, bank TEXT NOT NULL, product TEXT NOT NULL, requested_amount INTEGER NOT NULL DEFAULT 0, calculated_limit INTEGER NOT NULL DEFAULT 0, reward_rate_bps INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'Подготовка', next_action TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS deals (id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL, company_name TEXT NOT NULL, product TEXT NOT NULL, amount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'Новая', owner TEXT NOT NULL DEFAULT 'Не назначен', next_action TEXT NOT NULL DEFAULT '', bank TEXT NOT NULL DEFAULT '', application_group_id TEXT NOT NULL DEFAULT '', consent_at TEXT NOT NULL DEFAULT '', owner_email TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_prospects (
-      id TEXT PRIMARY KEY, agent_code TEXT NOT NULL, source_file TEXT NOT NULL, notice_number TEXT NOT NULL,
-      company_name TEXT NOT NULL, company_inn TEXT NOT NULL, region TEXT NOT NULL DEFAULT '',
-      contract_price INTEGER NOT NULL DEFAULT 0, guarantee_amount INTEGER NOT NULL DEFAULT 0,
-      protocol_date TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new', reject_reason TEXT NOT NULL DEFAULT '',
-      lead_id TEXT NOT NULL DEFAULT '', application_id TEXT NOT NULL DEFAULT '', data_json TEXT NOT NULL,
-      imported_at TEXT NOT NULL, updated_at TEXT NOT NULL
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS audit_log (id TEXT PRIMARY KEY, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, action TEXT NOT NULL, actor_role TEXT NOT NULL, actor_email TEXT NOT NULL DEFAULT '', metadata TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS module_settings (module_key TEXT PRIMARY KEY, label TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare("CREATE INDEX IF NOT EXISTS prospects_agent_status_idx ON agent_prospects (agent_code, status, updated_at)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS prospects_agent_inn_idx ON agent_prospects (agent_code, company_inn)"),
-  ]);
+  // Schema is managed by SQL migrations (lib/db/migrations/0001..0013).
+  void db;
 }
 
 async function moduleAvailable(db: RuntimeDatabase) {

@@ -155,3 +155,21 @@ test("CI guard: GET /api/workspace-model has zero DB INSERT/UPDATE/DELETE mutati
   const route = fs.readFileSync(path.join(ROOT, "app", "api", "workspace-model", "route.ts"), "utf8");
   assert.doesNotMatch(route, /\b(?:INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i);
 });
+
+test("CI guard: GET /api/dossier-pack has zero DB INSERT/UPDATE/DELETE mutations", () => {
+  const route = fs.readFileSync(path.join(ROOT, "app", "api", "dossier-pack", "route.ts"), "utf8");
+  assert.doesNotMatch(route, /\b(?:INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)\b/i);
+});
+
+test("CI guard: 0 runtime CREATE TABLE / ALTER TABLE DDL statements in app/api/**", () => {
+  const apiFiles = collectFiles(path.join(ROOT, "app", "api"), /\.(?:ts|tsx|mts|mjs|js)$/);
+  const offenders = [];
+  for (const file of apiFiles) {
+    const src = fs.readFileSync(file, "utf8");
+    if (/\b(?:CREATE\s+TABLE|ALTER\s+TABLE)\b/i.test(src)) {
+      offenders.push(path.relative(ROOT, file));
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+

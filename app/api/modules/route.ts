@@ -13,7 +13,6 @@ export async function GET() {
   try {
     const env = getRuntime();
     const db = env.DB as unknown as RuntimeDatabase;
-    await db.prepare(`CREATE TABLE IF NOT EXISTS module_settings (module_key TEXT PRIMARY KEY, label TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`).run();
     const [result, controlSettings] = await Promise.all([
       db.batch([db.prepare("SELECT module_key AS moduleKey, enabled FROM module_settings")]),
       readControlSettings(db),

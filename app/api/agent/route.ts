@@ -28,78 +28,8 @@ async function getDatabase() {
 }
 
 async function ensureSchema(db: RuntimeDatabase) {
-  await db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_leads (
-      id TEXT PRIMARY KEY, agent_code TEXT NOT NULL, company_name TEXT NOT NULL,
-      company_inn TEXT NOT NULL DEFAULT '', contact_name TEXT NOT NULL DEFAULT '',
-      phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '',
-      source TEXT NOT NULL DEFAULT 'Реферальная ссылка', status TEXT NOT NULL DEFAULT 'Новый клиент',
-      subscription_status TEXT NOT NULL DEFAULT 'Ожидает оплаты', consent_at TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_applications (
-      id TEXT PRIMARY KEY, agent_code TEXT NOT NULL, lead_id TEXT NOT NULL,
-      analysis_id TEXT NOT NULL DEFAULT '', company_name TEXT NOT NULL, bank TEXT NOT NULL,
-      product TEXT NOT NULL, requested_amount INTEGER NOT NULL DEFAULT 0,
-      calculated_limit INTEGER NOT NULL DEFAULT 0, reward_rate_bps INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'Подготовка', next_action TEXT NOT NULL DEFAULT 'Проверить комплект документов',
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_partners (
-      agent_code TEXT PRIMARY KEY, curator_code TEXT NOT NULL, name TEXT NOT NULL,
-      agency TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
-      email TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'Активен', consent_at TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_accounts (
-      user_email TEXT PRIMARY KEY, agent_code TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS deals (
-      id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL, company_name TEXT NOT NULL,
-      product TEXT NOT NULL, amount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'Новая',
-      owner TEXT NOT NULL DEFAULT 'Не назначен', next_action TEXT NOT NULL DEFAULT 'Связаться с клиентом',
-      bank TEXT NOT NULL DEFAULT '', application_group_id TEXT NOT NULL DEFAULT '', consent_at TEXT NOT NULL DEFAULT '',
-      owner_email TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS application_status_history (
-      id TEXT PRIMARY KEY, application_id TEXT NOT NULL, from_status TEXT NOT NULL DEFAULT '', to_status TEXT NOT NULL,
-      actor_role TEXT NOT NULL, actor_email TEXT NOT NULL DEFAULT '', public_comment TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS audit_log (
-      id TEXT PRIMARY KEY, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, action TEXT NOT NULL,
-      actor_role TEXT NOT NULL, actor_email TEXT NOT NULL DEFAULT '', metadata TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS module_settings (module_key TEXT PRIMARY KEY, label TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS payment_orders (
-      id TEXT PRIMARY KEY, order_number TEXT NOT NULL UNIQUE, payer_type TEXT NOT NULL, payer_inn TEXT NOT NULL DEFAULT '', payer_name TEXT NOT NULL,
-      company_inn TEXT NOT NULL, company_name TEXT NOT NULL, user_email TEXT NOT NULL, amount INTEGER NOT NULL DEFAULT 6500,
-      days INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'Ожидает оплаты', analysis_id TEXT NOT NULL DEFAULT '',
-      product_type TEXT NOT NULL DEFAULT 'FULL_ANALYSIS', offer_accepted_at TEXT NOT NULL, privacy_accepted_at TEXT NOT NULL,
-      authority_confirmed_at TEXT NOT NULL, receipt_requested_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_prospects (
-      id TEXT PRIMARY KEY, agent_code TEXT NOT NULL, source_file TEXT NOT NULL, notice_number TEXT NOT NULL,
-      company_name TEXT NOT NULL, company_inn TEXT NOT NULL, region TEXT NOT NULL DEFAULT '', contract_price INTEGER NOT NULL DEFAULT 0,
-      guarantee_amount INTEGER NOT NULL DEFAULT 0, protocol_date TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new',
-      reject_reason TEXT NOT NULL DEFAULT '', lead_id TEXT NOT NULL DEFAULT '', application_id TEXT NOT NULL DEFAULT '',
-      data_json TEXT NOT NULL, imported_at TEXT NOT NULL, updated_at TEXT NOT NULL
-    )`),
-    db.prepare("CREATE INDEX IF NOT EXISTS agent_leads_code_idx ON agent_leads (agent_code, updated_at)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS agent_apps_code_idx ON agent_applications (agent_code, updated_at)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS agent_partners_curator_idx ON agent_partners (curator_code, updated_at)"),
-  ]);
-  for (const statement of [
-    "ALTER TABLE deals ADD COLUMN bank TEXT NOT NULL DEFAULT ''",
-    "ALTER TABLE deals ADD COLUMN application_group_id TEXT NOT NULL DEFAULT ''",
-    "ALTER TABLE deals ADD COLUMN consent_at TEXT NOT NULL DEFAULT ''",
-    "ALTER TABLE deals ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''",
-  ]) {
-    try { await db.prepare(statement).run(); } catch { /* column already exists */ }
-  }
-
+  // Schema is managed by SQL migrations (lib/db/migrations/0001..0013).
+  void db;
 }
 
 function normalizeCode(value: string | null) {

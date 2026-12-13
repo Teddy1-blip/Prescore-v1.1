@@ -21,6 +21,7 @@ import {FullCreditAnalysis,FinancingProducts,DebtPortfolio,ActionPlan} from './c
 import {BankingLedger} from './banking-ledger';
 import {FinancingRequest} from './financing-request';
 import {FinancingGuidePanel} from './financing-guide';
+import {BrokerDeskPanel} from './broker-desk-panel';
 import {BrokerPermissions} from './client-operations';
 import {DocumentSources} from './client-documents';
 import {FinancialStatements} from './client-financials';
@@ -208,7 +209,7 @@ export function ClientWorkspaceView({presentation='v2',asClient,adminMode=false}
  {view==='obligations'&&<>{model?<DebtPortfolio key={selectedId} model={model} embedded={showApproved}/>:<div className="pc-page-title"><div><h1>Обязательства</h1><p>Добавьте отчёт БКИ или кредитный договор в досье компании.</p></div></div>}</>}
  {view==='documents'&&<><div className="pc-page-title"><div><h1>Документы</h1><p>Комплект источников и файлы компании</p></div></div>{!locked&&<nav className="pc-source-actions" aria-label="Добавить источники анализа"><a href="#dossier-intake">Добавить документ в досье</a></nav>}{model&&<DocumentSources model={model} readOnly={locked} externalEnabled={modules.company!==false} saved={locked?undefined:refreshSource}/>}{!locked&&<BrokerPermissions key={selectedId+'-permissions'} analysisId={selectedId}/>}</>}
  {view==='applications'&&!operationsReady&&!operationsError&&<p role="status">Загружаем заявки…</p>}
- {view==='applications'&&operationsReady&&!operationsError&&<><div className="pc-page-title"><div><h1>Заявки</h1><p>Сохранённые заявки, статусы и переписка</p></div><button disabled={operationsLoading} onClick={()=>void refresh()}>{operationsLoading?'Обновляем…':'Обновить'}</button></div><Crm key={selectedId} readOnly={locked} adminMode={adminMode} deals={currentDeals} analyses={[selected]} selected={selected} addDeal={addDeal} updateDeal={updateDeal}/>{!locked&&<RecipientApplications key={selectedId} analysis={selected} saved={refresh}/>}</>}
+ {view==='applications'&&operationsReady&&!operationsError&&<><div className="pc-page-title"><div><h1>Заявки</h1><p>Сохранённые заявки, статусы и переписка</p></div><div className="cv2-home-actions">{model&&(model.entitlement==='FULL'||adminMode||agentWorkspace)&&<a className="cv2-btn cv2-btn-primary" href={`/api/dossier-pack?analysisId=${encodeURIComponent(model.analysisId)}`} download>Собрать пакет для банка (ZIP)</a>}<button disabled={operationsLoading} onClick={()=>void refresh()}>{operationsLoading?'Обновляем…':'Обновить'}</button></div></div>{(adminMode||agentWorkspace)&&model&&<BrokerDeskPanel model={model} dealAmountRub={currentDeals[0]?.amount??null} productLabel={currentDeals[0]?.product??null}/>}<Crm key={selectedId} readOnly={locked} adminMode={adminMode} deals={currentDeals} analyses={[selected]} selected={selected} addDeal={addDeal} updateDeal={updateDeal}/>{!locked&&<RecipientApplications key={selectedId} analysis={selected} saved={refresh}/>}</>}
  {view==='analyst'&&model&&(model.full||model.entitlement==='FULL'?<AiAnalyst key={selectedId} analysisId={selectedId}/>:<FullAccessNotice model={model} retry={refresh} diagnosticMessage={state.diagnostic}/>)}
  </>}</LivePage>
  {view!=='documents'&&view!=='home'&&sourcesWidget}

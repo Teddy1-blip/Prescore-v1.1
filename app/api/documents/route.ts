@@ -19,23 +19,8 @@ async function database() {
 }
 
 async function ensureSchema(db: RuntimeDatabase) {
-  await db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS client_documents (
-      id TEXT PRIMARY KEY, company_inn TEXT NOT NULL, analysis_id TEXT NOT NULL DEFAULT '',
-      application_id TEXT NOT NULL DEFAULT '', category TEXT NOT NULL, file_name TEXT NOT NULL,
-      mime_type TEXT NOT NULL DEFAULT 'application/octet-stream', size_bytes INTEGER NOT NULL DEFAULT 0,
-      content_base64 TEXT NOT NULL, uploaded_by TEXT NOT NULL DEFAULT 'Клиент',
-      status TEXT NOT NULL DEFAULT 'Загружен', storage_key TEXT NOT NULL DEFAULT '',
-      owner_email TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_accounts (user_email TEXT PRIMARY KEY, agent_code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_applications (id TEXT PRIMARY KEY, agent_code TEXT NOT NULL, lead_id TEXT NOT NULL, analysis_id TEXT NOT NULL DEFAULT '', company_name TEXT NOT NULL, bank TEXT NOT NULL, product TEXT NOT NULL, requested_amount INTEGER NOT NULL DEFAULT 0, calculated_limit INTEGER NOT NULL DEFAULT 0, reward_rate_bps INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'Подготовка', next_action TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_leads (id TEXT PRIMARY KEY, agent_code TEXT NOT NULL, company_name TEXT NOT NULL, company_inn TEXT NOT NULL DEFAULT '', contact_name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', subscription_status TEXT NOT NULL DEFAULT '', consent_at TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare("CREATE INDEX IF NOT EXISTS client_documents_inn_idx ON client_documents (company_inn, created_at)"),
-    db.prepare("CREATE INDEX IF NOT EXISTS client_documents_app_idx ON client_documents (application_id, created_at)"),
-  ]);
-  try { await db.prepare("ALTER TABLE client_documents ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''").run(); } catch { /* already migrated */ }
+  // Schema is managed by SQL migrations (lib/db/migrations/0001..0013).
+  void db;
 }
 
 const MAX_BYTES = 1_250_000;

@@ -59,6 +59,13 @@ export const deals = pgTable("deals", {
   applicationGroupId: text("application_group_id").notNull().default(""),
   consentAt: text("consent_at").notNull().default(""),
   ownerEmail: text("owner_email").notNull().default(""),
+  termMonths: integer("term_months").notNull().default(0),
+  contactChannel: text("contact_channel").notNull().default(""),
+  contactValue: text("contact_value").notNull().default(""),
+  comment: text("comment").notNull().default(""),
+  attachedPackage: text("attached_package").notNull().default(""),
+  companyInn: text("company_inn").notNull().default(""),
+  dossierId: text("dossier_id").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS')`),
   updatedAt: text("updated_at").notNull().default(sql`to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS')`),
 });
@@ -509,3 +516,90 @@ export const dossierReports=pgTable("dossier_reports",{
  id:text("id").primaryKey(),dossierId:text("dossier_id").notNull().references(()=>companyDossiers.id),
  tier:text("tier").notNull(),publicModel:jsonb("public_model").notNull(),createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
 },table=>[index("dossier_reports_by_company").on(table.dossierId,table.createdAt.desc())]);
+
+// Platform auth and RC1 operational tables synchronized with migrations 0002 & 0007.
+export const authUsers = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("emailVerified").notNull().default(false),
+  image: text("image"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const authSessions = pgTable("session", {
+  id: text("id").primaryKey(),
+  userId: text("userId").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  ipAddress: text("ipAddress"),
+  userAgent: text("userAgent"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const authAccounts = pgTable("account", {
+  id: text("id").primaryKey(),
+  userId: text("userId").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+  accountId: text("accountId").notNull(),
+  providerId: text("providerId").notNull(),
+  accessToken: text("accessToken"),
+  refreshToken: text("refreshToken"),
+  idToken: text("idToken"),
+  accessTokenExpiresAt: timestamp("accessTokenExpiresAt", { withTimezone: true }),
+  refreshTokenExpiresAt: timestamp("refreshTokenExpiresAt", { withTimezone: true }),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const authVerifications = pgTable("verification", {
+  id: text("id").primaryKey(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: timestamp("expiresAt", { withTimezone: true }).notNull(),
+  createdAt: timestamp("createdAt", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const authRateLimit = pgTable("rateLimit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("lastRequest", { mode: "number" }).notNull(),
+});
+
+export const platformRoles = pgTable("platform_roles", {
+  userId: text("user_id").notNull().references(() => authUsers.id, { onDelete: "cascade" }),
+  role: text("role").notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.role] })]);
+
+export const platformSecurityEvents = pgTable("platform_security_events", {
+  id: text("id").primaryKey(),
+  userId: text("user_id"),
+  event: text("event").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const platformBootstrap = pgTable("platform_bootstrap", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").references(() => authUsers.id),
+  appliedAt: timestamp("applied_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const rcMailbox = pgTable("rc_mailbox", {
+  id: text("id").primaryKey(),
+  recipient: text("recipient").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const runtimeOperations = pgTable("runtime_operations", {
+  id: text("id").primaryKey(),
+  event: text("event").notNull(),
+  result: text("result").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

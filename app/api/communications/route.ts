@@ -19,16 +19,8 @@ async function database() {
 }
 
 async function ensureSchema(db: RuntimeDatabase) {
-  await db.batch([
-    db.prepare(`CREATE TABLE IF NOT EXISTS application_messages (
-      id TEXT PRIMARY KEY, application_id TEXT NOT NULL, author_role TEXT NOT NULL,
-      author_name TEXT NOT NULL, message TEXT NOT NULL DEFAULT '', document_id TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_accounts (user_email TEXT PRIMARY KEY, agent_code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare(`CREATE TABLE IF NOT EXISTS agent_applications (id TEXT PRIMARY KEY, agent_code TEXT NOT NULL, lead_id TEXT NOT NULL, analysis_id TEXT NOT NULL DEFAULT '', company_name TEXT NOT NULL, bank TEXT NOT NULL, product TEXT NOT NULL, requested_amount INTEGER NOT NULL DEFAULT 0, calculated_limit INTEGER NOT NULL DEFAULT 0, reward_rate_bps INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'Подготовка', next_action TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`),
-    db.prepare("CREATE INDEX IF NOT EXISTS application_messages_app_idx ON application_messages (application_id, created_at)"),
-  ]);
+  // Schema is managed exclusively by SQL migrations (lib/db/migrations/0001..0013).
+  void db;
 }
 
 export async function GET(request: Request) {

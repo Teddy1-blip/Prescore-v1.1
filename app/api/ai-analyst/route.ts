@@ -31,22 +31,8 @@ async function runtime() {
 }
 
 async function ensureSchema(db: Database) {
-  await db.prepare(`CREATE TABLE IF NOT EXISTS ai_conversations (
-    id TEXT PRIMARY KEY, analysis_id TEXT NOT NULL, owner_email TEXT NOT NULL,
-    analysis_version TEXT NOT NULL, prompt_version TEXT NOT NULL,
-    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-    UNIQUE(analysis_id, owner_email)
-  )`).run();
-  await db.prepare(`CREATE TABLE IF NOT EXISTS ai_messages (
-    id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
-    content TEXT NOT NULL, created_at TEXT NOT NULL
-  )`).run();
-  await db.prepare(`CREATE TABLE IF NOT EXISTS ai_usage (
-    id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, owner_email TEXT NOT NULL,
-    provider TEXT NOT NULL, model TEXT NOT NULL, input_tokens INTEGER,
-    output_tokens INTEGER, latency_ms INTEGER NOT NULL, success INTEGER NOT NULL,
-    error_type TEXT, created_at TEXT NOT NULL
-  )`).run();
+  // Schema is managed exclusively by SQL migrations (lib/db/migrations/0001..0013).
+  void db;
 }
 
 // Same service and access/entitlement dependencies as the CLIENT workspace route.
