@@ -22,7 +22,7 @@ test("1. freshness() rejects future dates (anti-lookahead date <= asOf)", () => 
   assert.equal(freshness("2026-06-15", "2026-06-30", 30), true);
   assert.equal(freshness("2026-07-01", "2026-06-30", 30), false);
   assert.equal(freshness("2026-08-15", "2026-06-30", 90), false);
-  assert.equal(CANONICAL_WIRING_VERSION, "PRESCORE-CANONICAL-WIRING-1.4.0");
+  assert.equal(CANONICAL_WIRING_VERSION, "PRESCORE-CANONICAL-WIRING-1.5.0");
 });
 
 test("2. AI sanitizer preserves valid JSON for 150M / 2.5B RUB amounts and ratios while masking PII", () => {

@@ -29,8 +29,9 @@ import { buildActionPlan } from '../action-plan/engine.ts';
 import { buildExplainability } from '../explainability/engine.ts';
 import { buildClientReportModel } from '../client-report/adapter.ts';
 import { buildFinancingGuide } from '../financing-guide/engine.ts';
+import { buildBusinessValuation } from '../valuation/engine.ts';
 
-export const CANONICAL_WIRING_VERSION = 'PRESCORE-CANONICAL-WIRING-1.4.0';
+export const CANONICAL_WIRING_VERSION = 'PRESCORE-CANONICAL-WIRING-1.5.0';
 export type CanonicalSavedInput = {
   analysis: AnalysisResult;
   companyProfile?: CompanyProfileData;
@@ -345,13 +346,26 @@ export function buildCanonicalCreditAnalysis(input: CanonicalSavedInput, experim
       requestedTermMonths: a.financingRequestV1?.termMonths ?? null,
       requestedAnnualRatePct: a.financingRequestV1?.annualRatePercent ?? null,
     });
+    stage = 'BUSINESS_VALUATION';
+    const businessValuation = buildBusinessValuation({
+      asOfDate,
+      okvedCode: p?.company?.okvedCode ?? null,
+      okvedName: p?.company?.okved ?? null,
+      financialAnalysis,
+      bankMetrics: hasBankMetrics ? a.metricsV2 : undefined,
+      creditPortfolio,
+      riskAssessment,
+      prescoreIndex: decisions.prescoreIndex,
+      debtCapacity: decisions.debtCapacity,
+      collateralProfile: financingCase?.collateralProfile ?? a.financingRequestV1?.collateralProfile,
+    });
     stage = 'CLIENT_REPORT'; const model = buildClientReportModel(reportInput, {entitlement: 'FULL', mode: 'SAVED_ANALYSIS'});
     const checko=checkoSummary(p,a.checkoAttempt);
     if(checko)model.checko=checko;
     return {version: CANONICAL_WIRING_VERSION, analysisId: a.id,
       inputFingerprint: id('canonical-input', stable({asOfDate, integrity: a.integrity, legal: a.legalRegistryV1, bki: a.creditHistory, metrics: a.metricsV2, snapshots: currentSnapshots, portfolio: creditPortfolio, manifest, profile: p, financingCase, scenarios})),
       sourceObservations,
-      financialAnalysis, reconciliation, financingGuide, ...reportInput, model};
+      financialAnalysis, reconciliation, financingGuide, businessValuation, ...reportInput, model};
   } catch (error) {
     if (error instanceof CanonicalUnavailable) throw error;
     // Neither raw provider errors nor client evidence are sent to the browser/logs.

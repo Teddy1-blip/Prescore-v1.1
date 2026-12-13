@@ -46,6 +46,7 @@ const toolsNavigation: readonly Page[] = [
   'obligations',
   'calendar',
   'financing',
+  'valuation',
   'applications',
   'actions',
   'counterparties',
@@ -728,6 +729,52 @@ function ClientV2Home({
           <p className="cv2-muted">
             {report?.financingGuideTeaser?.summaryRu ??
               'Сравнение стоимости внутренних резервов (CCC, свободные лимиты, рефинансирование) и внешних продуктов доступно в полном расчёте Atlas.'}
+          </p>
+        )}
+      </section>
+
+      <section className="cv2-panel cv2-home-guide-card" aria-label="Ориентир стоимости бизнеса">
+        <header className="cv2-panel-head">
+          <div>
+            <span className="cv2-eyebrow">ОЦЕНКА СТОИМОСТИ БИЗНЕСА</span>
+            <h2>Ориентир стоимости компании и капитализация</h2>
+          </div>
+          {availableViews.includes('valuation') && (
+            <button type="button" className="cv2-btn cv2-btn-primary" onClick={() => choose('valuation')}>
+              Открыть оценку бизнеса <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </header>
+        {report?.businessValuation ? (
+          <div className="cv2-home-guide-metrics">
+            <div className="cv2-home-guide-metric">
+              <span>Ориентир стоимости (Equity)</span>
+              <strong className="cv2-num">
+                {report.businessValuation.headlineValuationRange.baseRub !== null
+                  ? money(report.businessValuation.headlineValuationRange.baseRub)
+                  : 'Недостаточно данных'}
+              </strong>
+              <small>
+                {report.businessValuation.headlineValuationRange.minRub !== null &&
+                report.businessValuation.headlineValuationRange.maxRub !== null
+                  ? `Диапазон: ${money(report.businessValuation.headlineValuationRange.minRub)} — ${money(report.businessValuation.headlineValuationRange.maxRub)}`
+                  : publicText(report.businessValuation.statusLabelRu)}
+              </small>
+            </div>
+            <div className="cv2-home-guide-metric">
+              <span>Отрасль и мультипликатор</span>
+              <strong className="cv2-num">
+                {`${report.businessValuation.adjustedMultiple.base.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}×`}
+              </strong>
+              <small>
+                {publicText(report.businessValuation.sector.sectorLabelRu)} · аналитический ориентир (не 135-ФЗ)
+              </small>
+            </div>
+          </div>
+        ) : (
+          <p className="cv2-muted">
+            Аналитический ориентир стоимости компании по ОКВЭД, мост поправок от риск-профиля Atlas, калькулятор долей и
+            симулятор капитализации доступны в полном расчёте (FULL).
           </p>
         )}
       </section>

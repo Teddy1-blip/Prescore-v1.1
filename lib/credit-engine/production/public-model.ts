@@ -41,12 +41,14 @@ export function publicCanonicalModel(model: ClientReportModelV1, result?: Canoni
   delete copy.reconciliation;
   delete copy.financingGuide;
   delete copy.financingGuideTeaser;
+  delete copy.businessValuation;
   delete copy.allActiveRisks;
   delete copy.debtCapacitySummary;
   delete copy.sourceNotesRu;
   if(result && copy.meta.entitlement === 'FULL') {copy.financialAnalysis=publicFinancialAnalysis(result);copy.reconciliation=publicReconciliation(result);}
   if (result && copy.meta.entitlement === 'FULL') copy.expertise = buildExpertise(result, copy);
   if (result && copy.meta.entitlement === 'FULL' && result.financingGuide) copy.financingGuide = structuredClone(result.financingGuide);
+  if (result && copy.meta.entitlement === 'FULL' && result.businessValuation) copy.businessValuation = structuredClone(result.businessValuation);
   if (result && copy.meta.entitlement === 'FULL') {
     // Full parity list of all active GLOBAL_STOP and CREDIT_RISK factors without top-5 truncation.
     const existingByClaimId = new Map<string, PresentationFactorV1>();

@@ -38,6 +38,7 @@ export type ClientReportModelV1={
  expertise?:PrescoreExpertiseV1;
  financingGuide?:import("./financing-guide.ts").FinancingGuideV1;
  financingGuideTeaser?:import("./financing-guide.ts").FinancingGuideTeaserV1;
+ businessValuation?:import("./valuation.ts").BusinessValuationV1;
  /** Complete list of all active GLOBAL_STOP and CREDIT_RISK factors without top-5 truncation (FULL only). */
  allActiveRisks?:PresentationFactorV1[];
  /** Structured Debt Capacity V3 summary for PDF & AI (dual ceiling, DSCR/ICR, rate stress, collateral, group context). */
