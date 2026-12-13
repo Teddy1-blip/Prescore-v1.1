@@ -99,9 +99,10 @@ export function buildInvestorTeaserModel(model: WorkspaceModelV1): InvestorTease
   const inn = model.basic.analysis.company.inn || report.company.inn;
   const checko = report.checko;
 
-  // Extract 3–5 clean business strengths from expertise / context highlights / valuation
+  // Extract 3–5 clean business strengths from expertise / valuation
   const strengthsSet = new Set<string>();
-  for (const s of report.expertise?.strengths ?? []) {
+  const strengthItems = (report.expertise?.items ?? []).filter((item) => item.category === "STRENGTH");
+  for (const s of strengthItems) {
     const label = cleanUserText(s.title || s.fact);
     if (label) strengthsSet.add(label);
     if (strengthsSet.size >= 5) break;
