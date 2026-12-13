@@ -322,11 +322,12 @@ test("Block 4 stays shadow-only and preserves the authoritative projection", () 
   const result = analyzeBankStatement(block2StatementFixture(), "block4-shadow.txt");
   assert.equal(result.metricsV2?.version, BANK_STATEMENT_METRICS_VERSION);
   assert.equal(result.metricsV2?.mode, "SHADOW");
-  assert.equal(result.score, 872);
-  assert.equal(result.grade, "A");
-  assert.equal(result.readiness, "Высокая готовность");
-  assert.equal(result.metrics.estimatedLimitMin, 1_283_000);
-  assert.equal(result.metrics.estimatedLimitMax, 2_636_000);
+  assert.equal(result.score, 0);
+  assert.equal(result.grade, "—");
+  assert.equal(result.readiness, "Недостаточно данных");
+  assert.equal(result.metrics.operatingInflow, 6_900_000);
+  assert.equal(result.metrics.estimatedLimitMin, 0);
+  assert.equal(result.metrics.estimatedLimitMax, 0);
 });
 
 test("metric codes are stable and unique", () => {

@@ -1,5 +1,5 @@
 import type { CanonicalTransaction } from "../contracts/transactions.ts";
-import type { NormalizedTransaction, TransactionDirection } from "../../prescore.ts";
+import type { NormalizedTransaction, TransactionDirection } from "../contracts/bank-intake.ts";
 import { INFRASTRUCTURE_VERSIONS } from "../contracts/sources.ts";
 
 export type LegacyTransactionFacts = Omit<NormalizedTransaction, "category" | "categoryConfidence" | "classificationEvidence">;
@@ -28,6 +28,7 @@ export function canonicalToLegacyFacts(item: CanonicalTransaction): LegacyTransa
     sourceFileId: item.sourceFileId,
     sourceFileName: item.sourceFileName,
     bank: item.bank || undefined,
+    fileHash: item.fileHash,
     sourceRow: item.sourceRow ?? undefined,
     rawReference: item.rawReference || undefined,
     parserVersion: item.parserVersion,

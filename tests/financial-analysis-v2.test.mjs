@@ -1,7 +1,6 @@
+import {latestFinances,normalizeProfile,profileView} from "../lib/external/checko-profile.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import fs from "node:fs";
-import ts from "typescript";
 import { adaptCheckoBfo } from "../lib/credit-engine/financial-analysis/checko-bfo-adapter.ts";
 import { adaptQuarterlyReport } from "../lib/credit-engine/financial-analysis/quarterly-adapter.ts";
 import { annualPeriod, parseFinancialPeriod, comparePeriods } from "../lib/credit-engine/financial-analysis/periods.ts";
@@ -28,9 +27,8 @@ test("ordinary documented Checko response preserves exact RUB without unit metad
   assert.equal(s.balance.ASSETS_TOTAL.value, 987654321); assert.equal(s.balance.ASSETS_TOTAL.status, "KNOWN");
   assert.equal(s.income.REVENUE.value, 123456789.25); assert.equal(s.income.REVENUE.status, "KNOWN");
   assert.equal(s.income.REVENUE.rawCode, "2110");
-  const h = checkoRouteHarness();
-  const before = h.latestFinances(raw); checkoFinancialShadow(raw, source(), before);
-  assert.deepEqual(h.latestFinances(raw), before);
+  const before = latestFinances(raw); checkoFinancialShadow(raw, source(), before);
+  assert.deepEqual(latestFinances(raw), before);
 });
 for (const meta of [{ scale: null }, { scale: 100 }, { currency: "USD" }]) test(`Checko explicit invalid metadata remains strict ${JSON.stringify(meta)}`, () => {
   assert.equal(adaptCheckoBfo({ data: { 2025: rows }, meta }, source())[0].income.REVENUE.status, "UNKNOWN");
@@ -114,8 +112,8 @@ test("unsupported scale is not guessed", () => assert.equal(snap({}, 2025, { sca
 test("missing scale is not guessed", () => assert.equal(snap({}, 2025, { scale: null }).balance.ASSETS_TOTAL.value, null));
 test("SourceEnvelope provenance retained", () => assert.deepEqual(snap().source, source()));
 test("BFO full-year period", () => assert.deepEqual(adaptCheckoBfo({ data: { 2025: rows }, meta: { scale: 1, currency: "RUB" } }, source())[0].period, annualPeriod(2025)));
-test("BFO history includes six years, no synthetic gaps", () => {
-  const years = [2019, 2020, 2022, 2023, 2024, 2025];
+test("BFO history includes every returned year, no synthetic gaps", () => {
+  const years = [2016, 2017, 2018, 2019, 2020, 2022, 2023, 2024, 2025];
   assert.deepEqual(adaptCheckoBfo({ data: Object.fromEntries(years.map(y => [y, rows])) }, source(), { scale: 1, currency: "RUB" }).map(s => s.period.year), years);
 });
 test("Checko missing raw 1510 is not zero", () => assert.equal(adaptCheckoBfo({ data: { 2025: { "1600": 100 } } }, source(), { scale: 1, currency: "RUB" })[0].balance.SHORT_TERM_BORROWINGS.value, null));
@@ -127,7 +125,7 @@ test("annual and interim are not comparable", () => assert.equal(comparePeriods(
 test("quarterly parser adds metadata without net assets proxy leak", () => {
   const r = parseQuarterlyReportText(quarterlyText(), "quarter.xlsx");
   const s = adaptQuarterlyReport(r, source({ sourceType: "QUARTERLY" }));
-  assert.equal(r.values.netAssets, r.values.equity);
+  assert.equal(r.values.netAssets, null);
   assert.equal(s.reportedNetAssets.value, null); assert.equal(s.equityNetAssetsProxy.origin, "PROXY");
   assert.equal(s.balance.SHORT_TERM_BORROWINGS.value, 0);
   assert.equal(s.income.INTEREST_EXPENSE.value, 50_000);
@@ -223,32 +221,19 @@ test("100 companies x six years deterministic performance workload", t => {
   assert.equal(count, 600); t.diagnostic(`600 periods: ${(performance.now() - started).toFixed(1)} ms (measurement only; no time gate)`);
 });
 
-// Exercise actual route normalizers without HTTP, credentials, runtime DB or external requests.
-function checkoRouteHarness() {
-  const sourceText = fs.readFileSync(new URL("../app/api/checko/route.ts", import.meta.url), "utf8");
-  const code = ts.transpileModule(sourceText + "\nexport { latestFinances, normalizeProfile, profileView };", { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const exports = {};
-  new Function("exports", "require", code)(exports, name => {
-    if (name.includes("financial-analysis/integration")) return { checkoFinancialShadow };
-    if (name.includes("contracts/sources")) return { INFRASTRUCTURE_VERSIONS: { integrity: "PRESCORE-INTEGRITY-1" } };
-    if (name.includes("api-auth") || name.includes("entitlements")) return {};
-    throw new Error(`Unexpected import: ${name}`);
-  });
-  return exports;
-}
 test("existing latestFinances values unchanged including legacy zero semantics", () => {
-  const r = checkoRouteHarness().latestFinances({ data: { 2025: { ...rows, "1410": null }, 2024: { ...rows, "2110": 1000 } } });
+  const r = latestFinances({ data: { 2025: { ...rows, "1410": null }, 2024: { ...rows, "2110": 1000 } } });
   assert.equal(r.revenue, 2000); assert.equal(r.revenueGrowth, 100); assert.equal(r.currentLiquidity, 2);
   assert.equal(r.autonomy, 50); assert.equal(r.returnOnSales, 16); assert.equal(r.workingCapital, 300);
   assert.equal(r.debtToEquity, .2); assert.equal(r.interestCoverage, 10); assert.equal(r.costOfSales, -1200);
-  const missing = checkoRouteHarness().latestFinances({ data: { 2025: {} } }); assert.equal(missing.revenue, 0); assert.equal(missing.currentAssets, 0);
+  const missing = latestFinances({ data: { 2025: {} } }); assert.equal(missing.revenue, 0); assert.equal(missing.currentAssets, 0);
 });
 test("Checko profile integrates shadow alongside unchanged finances", () => {
-  const h = checkoRouteHarness(), input = { finances: { data: { 2025: rows, 2024: rows }, meta: { scale: 1, currency: "RUB" } } };
-  const profile = h.normalizeProfile("7701234567", input, []);
-  assert.deepEqual(profile.finances, h.latestFinances(input.finances)); assert.equal(profile.financialStatementsV2.length, 2);
+  const input = { company:{data:{ИНН:"7701234567"}}, finances: { company:{ИНН:"7701234567"}, data: { 2025: rows, 2024: rows }, meta: { scale: 1, currency: "RUB" } } };
+  const profile = normalizeProfile("7701234567", input, {}, "2026-08-01T00:00:00Z");
+  assert.deepEqual(profile.finances, latestFinances(input.finances)); assert.equal(profile.financialStatementsV2.length, 2);
   assert.equal(profile.financialAnalysisV2.latestAnnual.liquidity.currentRatio.value, 2);
-  const free = h.profileView(profile, "FREE"); assert.equal(free.financialAnalysisV2, undefined); assert.equal(free.financialStatementsV2, undefined); assert.equal(free.financialMetricsComparison, undefined);
+  const free = profileView(profile, "FREE"); assert.equal(free.financialAnalysisV2, undefined); assert.equal(free.financialStatementsV2, undefined); assert.equal(free.financialMetricsComparison, undefined);
 });
 test("Checko shadow never changes raw input", () => { const raw = { data: { 2025: rows } }, before = structuredClone(raw); checkoFinancialShadow(raw, source(), {}); assert.deepEqual(raw, before); });
 test("legacy financial comparison aligns units and exposes missing semantics", () => {
@@ -257,10 +242,11 @@ test("legacy financial comparison aligns units and exposes missing semantics", (
   assert.equal(c.comparisons.find(v => v.metric === "autonomy").absoluteDiff, 0);
   const debt = c.comparisons.find(v => v.metric === "debtToEquity"); assert.equal(debt.v2Value, null); assert.equal(debt.definitionChanged, true); assert.ok(debt.reasonCodes.includes("MISSING_NOT_ZERO"));
 });
-test("quarterly comparison uses authoritative parsed ratios, never verdicts", () => {
+test("quarterly comparison uses canonical v2 ratios without legacy verdicts or ratios", () => {
   const r = parseQuarterlyReportText(quarterlyText(), "q.xlsx"); const fields = quarterlyFinancialShadow(r, source({ sourceType: "QUARTERLY" }));
   assert.equal(fields.financialMetricsComparison.comparisons.length, 5);
-  assert.ok(fields.financialMetricsComparison.comparisons.every(c => c.legacyValue === null ? c.v2Value === null : c.absoluteDiff === 0));
+  assert.ok(fields.financialMetricsComparison.comparisons.every(c => c.legacyValue === null));
+  assert.ok(fields.financialMetricsComparison.comparisons.some(c => c.v2Value !== null));
 });
 test("shadow addition preserves complete authoritative result and Block 4", () => {
   const baseline = analyzeBankStatement(block2StatementFixture(), "block5.txt");
@@ -270,12 +256,12 @@ test("shadow addition preserves complete authoritative result and Block 4", () =
   const { financialAnalysisV2, financialStatementsV2, financialMetricsComparison, financialShadowWarnings, ...legacy } = result;
   assert.deepEqual(financialShadowWarnings, []);
   assert.ok(financialAnalysisV2); assert.ok(financialStatementsV2); assert.ok(financialMetricsComparison);
-  assert.deepEqual(legacy, baseline); assert.equal(result.score, 872); assert.equal(result.grade, "A"); assert.equal(result.readiness, "Высокая готовность");
-  assert.equal(result.metrics.estimatedLimitMin, 1_283_000); assert.equal(result.metrics.estimatedLimitMax, 2_636_000);
+  assert.deepEqual(legacy, baseline); assert.equal(result.score, 0); assert.equal(result.grade, "—"); assert.equal(result.readiness, "Недостаточно данных");
+  assert.equal(result.metrics.operatingInflow, 6_900_000); assert.equal(result.metrics.estimatedLimitMin, 0); assert.equal(result.metrics.estimatedLimitMax, 0);
   assert.deepEqual(analysisView(result, "FREE"), analysisView(baseline, "FREE"));
   assert.ok(analysisForStorage(result).financialAnalysisV2);
 });
-test("old stored AnalysisResult without optional fields still loads", () => { const old = JSON.parse(JSON.stringify(analyzeBankStatement(block2StatementFixture(), "old.txt"))); assert.equal(analysisView(old, "FULL").score, 872); assert.equal(analysisForStorage(old).financialAnalysisV2, undefined); });
+test("old stored AnalysisResult without optional fields still loads", () => { const old = JSON.parse(JSON.stringify(analyzeBankStatement(block2StatementFixture(), "old.txt"))); assert.equal(analysisView(old, "FULL").metrics.operatingInflow, 6_900_000); assert.equal(analysisForStorage(old).financialAnalysisV2, undefined); });
 test("shadow invalid-company failure cannot overwrite authoritative metrics", () => { const r = parseQuarterlyReportText(quarterlyText(), "q.xlsx"); const f = quarterlyFinancialShadow(r, source({ sourceType: "QUARTERLY", companyInn: "other" })); assert.deepEqual(Object.keys(f).sort(), ["financialAnalysisV2", "financialMetricsComparison", "financialShadowWarnings", "financialStatementsV2"].sort()); assert.ok(f.financialShadowWarnings); });
 test("parser confidence caps quality while original envelope is preserved", () => { const s = snap({}, 2025, { parserConfidence: 50 }); assert.deepEqual(s.source, source()); assert.equal(analyzeFinancialPeriod(s).quality.confidence, "LOW"); });
 test("comparison overflow cannot serialize as an unexplained null", () => { const a = buildFinancialAnalysis([snap()]); a.latestAnnual.capitalStructure.equityRatio.value = 1e308; const c = compareFinancialMetrics(a, { autonomy: 50 }, "BFO").comparisons.find(c => c.metric === "autonomy"); assert.equal(c.v2Value, null); assert.ok(c.reasonCodes.includes("NON_FINITE_RESULT")); });

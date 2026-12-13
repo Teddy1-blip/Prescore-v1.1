@@ -1,5 +1,5 @@
 import type {ContextFactV1,ContextConfidence,ContextValue,ContextDomain} from '../contracts/context.ts';
-import {id,stable,validDate} from '../credit-lab/common.ts';
+import {id,stable,validDate} from '../shared/common.ts';
 export {id,stable,validDate};
 export const unique=(xs:string[])=>[...new Set(xs)].sort();
 export const rank=(x:ContextConfidence)=>({UNKNOWN:0,LOW:1,MEDIUM:2,HIGH:3}[x]??0);

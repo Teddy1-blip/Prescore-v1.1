@@ -43,6 +43,7 @@ export type FinancialStatementSnapshot = {
   reportedNetAssets: FinancialStatementValue;
   equityNetAssetsProxy: FinancialStatementValue;
   quality: { parserConfidence: number | null; completeness: number; warnings: string[] };
+  scaleConfidence?: "CONFIRMED" | "ASSUMED";
 };
 // Optional parser metadata only; legacy values, ratios and verdicts remain untouched.
 export type QuarterlyFinancialMetadata = {
@@ -91,4 +92,10 @@ export type FinancialMetricsComparisonSummary = {
     metric: string; sourceId: string; snapshotId: string; legacyValue: number | null; v2Value: number | null;
     absoluteDiff: number | null; relativeDiff: number | null; definitionChanged: boolean; reasonCodes: string[];
   }>;
+};
+export type FinancialShadowFields = {
+  financialStatementsV2?: FinancialStatementSnapshot[];
+  financialAnalysisV2?: FinancialAnalysisV2;
+  financialMetricsComparison?: FinancialMetricsComparisonSummary;
+  financialShadowWarnings?: string[];
 };

@@ -11,7 +11,7 @@ export function baseline({purpose='WORKING_CAPITAL',requested='CREDIT_LINE',amou
  const b=bank({operating:Array(monthCount).fill(1000000),debt:Array(monthCount).fill(debt)}),m=material();m.analysis.metricsV2=b;Object.assign(m.companyProfile.company,profile);if(contract)activeContract(m);if(contractConcentration)m.companyProfile.contracts.items[0].customer=b.customers.directGroups[0].displayName;if(marketplace)b.customers.intermediatedOperatingShare.value=.8;if(factoring){m.analysis.metricsV2.financing.factoringInflow.value=100000;}
  const cf={financingPurpose:field(purpose,{confidence:purposeConfidence}),requestedProduct:field(requested),requestedAmount:field(amount),requestedTermMonths:field(term),urgency:field(urgency),...(contract?{contractReference:field('SYN-2026/1')}: {})};
  const ci=contextInput(m,financingCase(cf)),raw={riskAssessment:ci.riskAssessment,contextAssessment:buildContextAssessment(ci),asOfDate:date};
- if(risk)finding(raw,risk);if(missingCore)removeCore(raw,['FIN_REVENUE','FIN_EQUITY','FIN_CURRENT_RATIO','BANK_OPERATING_TREND','BANK_OWNER_OUTFLOW_SHARE','BANK_DEBT_SERVICE_RATIO','BKI_OVERDUE','LEGAL_LIFECYCLE']);
+ if(risk)finding(raw,risk);if(missingCore)removeCore(raw,['FIN_REVENUE','FIN_ANNUAL_REVENUE','FIN_ANNUAL_NET_PROFIT','FIN_EQUITY','FIN_CURRENT_RATIO','BANK_OPERATING_TREND','BANK_TOP1','BANK_OWNER_OUTFLOW_SHARE','BANK_DEBT_SERVICE_RATIO','BKI_OVERDUE','LEGAL_LIFECYCLE']);
  const x={...compose(raw),bankMetrics:b,scenarios,...(creditPortfolio?{creditPortfolio}:{})};
  // Explicit canonical scalar boundary for Index/Readiness-neutrality testing only.
  // It does not assert the source fixture computes these exact Index points.

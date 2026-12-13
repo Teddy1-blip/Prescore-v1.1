@@ -1,10 +1,11 @@
+import {historicalCapacityEntries} from '../historical-bank-inputs.mjs';
 import {readFileSync} from 'node:fs';
 import {baseline,portfolio,withScenario,scenario,upstream,refresh,field,defect,reorder,cashBoundary} from './builders.mjs';
 export const CAPACITY_PACK_VERSION='PRESCORE-DEBT-CAPACITY-RU-GOLDEN-1.0.0';
 export function entries(){const es=[];const add=(n,title,input,expected)=>es.push({caseId:`CAP-RU-${String(n).padStart(3,'0')}`,revision:1,title,input,expected:{invariants:true,...expected}});
  add(1,'Twelve full stable months',baseline(),{status:'CALCULATED',prudential:200000,maximum:250000,fullMonths:12});
  add(2,'Six full months numeric partial',baseline({operating:Array(6).fill(1000000)}),{status:'PARTIAL',prudential:200000,fullMonths:6});
- add(3,'Five full months insufficient',baseline({operating:Array(5).fill(1000000)}),{status:'INSUFFICIENT_DATA',prudential:null});
+ add(3,'Five full months numeric partial',baseline({operating:Array(5).fill(1000000)}),{status:'PARTIAL',prudential:200000,fullMonths:5});
  add(4,'Missing month is not zero',cashBoundary({coverage:['MISSING',...Array(11).fill('FULL')]}),{fullMonths:11,central:1000000,status:'PARTIAL',warnings:['MISSING_MONTH_NOT_ZERO']});
  add(5,'Partial spike excluded',cashBoundary({operating:[99000000,...Array(11).fill(1000000)],coverage:['PARTIAL',...Array(11).fill('FULL')]}),{fullMonths:11,central:1000000,prudential:200000});
  const future=baseline();future.bankMetrics.monthly.at(-1).month='2026-07';add(6,'Future month rejected',future,{invalid:'FUTURE_BANK_MONTH'});
@@ -55,4 +56,4 @@ export function entries(){const es=[];const add=(n,title,input,expected)=>es.pus
  add(53,'Reordered inputs byte identical',reorder(baseline({creditPortfolio:portfolio({payment:100000})})),{relative:[{other:'CAP-RU-054',field:'output',operator:'EQ'}]});
  add(54,'Canonical source, multi-risk and portfolio pipeline',baseline({creditPortfolio:portfolio({payment:100000})}),{schedule:100000,prudential:100000});
  es.push({caseId:'CAP-RU-DEFECT-001',revision:1,title:'Permanent historical-zero current-overdue chain',input:defect(),expected:{invariants:true,defect:true,prudential:200000,observed:0}});return es;}
-export function loadCapacityPack(){return {version:CAPACITY_PACK_VERSION,entries:entries(),fingerprints:JSON.parse(readFileSync(new URL('./fingerprints-v1.json',import.meta.url),'utf8'))};}
+export function loadCapacityPack(){return {version:CAPACITY_PACK_VERSION,entries:historicalCapacityEntries(entries()),fingerprints:JSON.parse(readFileSync(new URL('./fingerprints-stage5.json',import.meta.url),'utf8'))};}

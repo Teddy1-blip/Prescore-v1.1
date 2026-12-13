@@ -3,7 +3,7 @@ import test from "node:test";
 import { parseQuarterlyReportText } from "../lib/quarterly-report.ts";
 import { recurringCuratorPayment, recurringReferralPayment } from "../lib/partner-commissions.ts";
 
-test("flags negative capital and loss as a likely refusal without advising data manipulation", () => {
+test("extracts negative capital and loss accurately without silently substituting netAssets with equity", () => {
   const report = parseQuarterlyReportText(`
     БУХГАЛТЕРСКАЯ ОТЧЁТНОСТЬ за 9 месяцев 2026 года
     Единица измерения: тыс. руб.
@@ -19,12 +19,13 @@ test("flags negative capital and loss as a likely refusal without advising data 
     Выручка 2110 28700
     Чистая прибыль (убыток) 2400 -2350
   `, "quarterly-risk-fixture.xlsx");
-  assert.equal(report.verdictCode, "STOP");
   assert.equal(report.values.equity, -1_800_000);
   assert.equal(report.values.netProfit, -2_350_000);
-  assert.match(report.verdict, /формальный отказ/i);
-  assert.match(report.submissionAdvice, /не об изменении отчётности/i);
-  assert.doesNotMatch(report.submissionAdvice, /исправить|увеличить прибыль|уменьшить кредиторку/i);
+  assert.equal(report.values.netAssets, null);
+  assert.equal(report.financialMetadataV2?.scaleConfirmed, true);
+  assert.equal(report.financialMetadataV2?.rawLines?.["1300"], -1800);
+  assert.equal(report.financialMetadataV2?.rawLines?.["2400"], -2350);
+  assert.equal("verdictCode" in report, false);
 });
 
 test("rejects an image-only or textless report instead of inventing values", () => {
@@ -55,7 +56,8 @@ test("reads the current-period column from a real 1C-style interim form", () => 
   assert.equal(report.values.receivables, 11_222_000);
   assert.equal(report.values.longTermLiabilities, 5_036_000);
   assert.equal(report.values.netProfit, 1_795_000);
-  assert.equal(report.verdictCode, "HIGH_RISK");
+  assert.equal(report.values.netAssets, null);
+  assert.equal(report.financialMetadataV2?.rawScale, 1_000);
 });
 
 test("treats a dash in the current column as zero, not as the prior-period value", () => {

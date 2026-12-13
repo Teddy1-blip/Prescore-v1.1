@@ -23,6 +23,7 @@ function pushIndex(index: Map<string, CanonicalTransaction[]>, key: string, item
 export function linkInternalTransfersAndReversals(items: CanonicalTransaction[]) {
   const ownIndex = new Map<string, CanonicalTransaction[]>();
   const reversalIndex = new Map<string, CanonicalTransaction[]>();
+  const matchedReversalOriginals = new Set<string>();
   let transferPairCount = 0;
   let possibleReversalCount = 0;
 
@@ -57,11 +58,14 @@ export function linkInternalTransfersAndReversals(items: CanonicalTransaction[])
       for (let offset = 0; offset <= 7 && !reversal; offset += 1) {
         const dates = offset === 0 ? [item.date] : [shiftedDate(item.date, -offset), shiftedDate(item.date, offset)];
         for (const date of dates) {
-          reversal = (reversalIndex.get(`${reversalBase}|${opposite}|${date}`) ?? [])[0];
+          const candidates = reversalIndex.get(`${reversalBase}|${opposite}|${date}`) ?? [];
+          reversal = candidates.find((candidate) =>
+            !matchedReversalOriginals.has(candidate.transactionId) && !candidate.possibleReversalOfTransactionId);
           if (reversal) break;
         }
       }
       if (reversal) {
+        matchedReversalOriginals.add(reversal.transactionId);
         item.possibleReversalOfTransactionId = reversal.transactionId;
         possibleReversalCount += 1;
       }

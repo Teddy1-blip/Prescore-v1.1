@@ -1,4 +1,4 @@
-import type { AnalysisResult } from "../../prescore.ts";
+import type { AnalysisResult } from "./bank-intake.ts";
 import type { CompanyProfileData } from "../../company-profile.ts";
 import type { RiskAssessmentV1, RiskFact, RiskFinding, RiskRule, RiskRuleStatus, RiskConfidence } from "./risk.ts";
 export const CREDIT_LAB_VERSION = "PRESCORE-CREDIT-LAB-0.1.0-SHADOW";

@@ -1,7 +1,7 @@
 import type {RiskAssessmentV1,RiskFinding,RiskSeverity,RiskScope,RiskEvidenceRef} from './risk.ts';
 import type {ContextAssessmentV1} from './context.ts';
 export const PRESCORE_INDEX_VERSION='PRESCORE-INDEX-1.0.0-SHADOW';
-export const PRESCORE_INDEX_POLICY_VERSION='PRESCORE-INDEX-POLICY-1.0.0-PRE-CALIBRATION';
+export const PRESCORE_INDEX_POLICY_VERSION='PRESCORE-INDEX-POLICY-1.1.0-PRE-CALIBRATION';
 export const PRESCORE_INDEX_METHODOLOGY='PRESCORE_INDEX_RISK_CONTEXT_V1';
 export const INDEX_COMPONENTS=['FINANCIAL_STRENGTH','OPERATING_BEHAVIOR','DEBT_CREDIT','LEGAL_CORPORATE'] as const;
 export type IndexComponent=typeof INDEX_COMPONENTS[number];

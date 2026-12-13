@@ -2,7 +2,7 @@ import type {DebtCapacityAmountV1,DebtCapacityEvidenceRef,DebtCapacityConfidence
 import {id,unique,weakest,rank} from '../credit-assessment/common.ts';
 export {id,unique,weakest,rank,canonical,same,stable,finiteTree,validDate} from '../credit-assessment/common.ts';
 export const fail=(s:string):never=>{throw Error('DEBT_CAPACITY_INPUT_INVALID:'+s);};
-export const money=(n:number):number=>{if(!Number.isFinite(n)||!Number.isFinite(n*100))fail('NONFINITE_CALCULATION');return Math.floor(n*100)/100;};
+export const money=(n:number):number=>{if(!Number.isFinite(n)||!Number.isFinite(n*100))fail('NONFINITE_CALCULATION');const v=Math.floor(n*100)/100;return Object.is(v,-0)?0:v;};
 export const average=(xs:number[]):number|null=>xs.length?xs.reduce((s,n)=>s+n,0)/xs.length:null;
 export const median=(xs:number[]):number|null=>{if(!xs.length)return null;const a=[...xs].sort((a,b)=>a-b),m=Math.floor(a.length/2);return a.length%2?a[m]:a[m-1]/2+a[m]/2;};
 export function reference(kind:DebtCapacityEvidenceRef['kind'],path:string,value:number|null,confidence:DebtCapacityConfidence,extra:Partial<DebtCapacityEvidenceRef>={}):DebtCapacityEvidenceRef{return {referenceId:id('capacity-reference',kind,path,extra),kind,path,value,confidence,sourceMetricCode:null,month:null,obligationId:null,scheduledEventId:null,scenarioId:null,evidenceIds:[],asOf:null,...extra};}
