@@ -44,7 +44,7 @@ const obligation = (extra = {}) => ({ id: "sb-1", creditor: "Банк", product:
 const bki = (extra = {}) => ({ source: "СБ БКИ", subjectType: "Юридическое лицо", subjectInn: inn, relationshipToCompany: "Компания-заёмщик", affectsCompanyDebt: true, reportDate: date, parserConfidence: 98, obligations: [obligation()], warnings: [], summary: {}, ...extra });
 function portfolio(rows = [obligation()]) { const snapshot = adaptUploadedBki(bki({obligations:rows}), {companyInn:inn,source:source("BKI")}); return buildCreditPortfolio({companyInn:inn,asOfDate:date,creditHistorySnapshots:[snapshot],paymentObservations:[]}); }
 
-test("risk versions and SHADOW mode", () => {const p=run([]);assert.equal(p.version,"PRESCORE-RISK-ENGINE-1.0.0-SHADOW");assert.equal(p.ruleRegistryVersion,"PRESCORE-RISK-RULES-1.0.0-PRE-CALIBRATION");assert.equal(p.mode,"SHADOW");});
+test("risk versions and SHADOW mode", () => {const p=run([]);assert.equal(p.version,"PRESCORE-RISK-ENGINE-1.0.0-SHADOW");assert.equal(p.ruleRegistryVersion,"PRESCORE-RISK-RULES-1.1.0-PRE-CALIBRATION");assert.equal(p.mode,"SHADOW");});
 for (const status of ["KNOWN","UNKNOWN","PARTIAL","NOT_APPLICABLE"]) test(`canonical fact ${status}`,()=>{const f=F("X",0,{status});assert.equal(f.status,status);assert.equal(f.value,["UNKNOWN","NOT_APPLICABLE"].includes(status)?null:0);});
 for (const origin of ["REPORTED","DERIVED","PROXY"]) test(`fact origin ${origin} retained`,()=>assert.equal(F("X",1,{origin}).origin,origin));
 for (const c of ["HIGH","MEDIUM","LOW","UNKNOWN"]) test(`weakest confidence ${c}`,()=>assert.equal(weakest("HIGH",c),c));

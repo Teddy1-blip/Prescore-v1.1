@@ -22,6 +22,8 @@ export function savedCanonicalInput(analysis: AnalysisResult, companyProfile?: C
     companyInn: analysis.companyInn,
     asOfDate,
     ...(r.contractReference ? { contractReference: field(r.contractReference) } : {}),
+    ...(r.collateralProfile ? { collateralProfile: r.collateralProfile } : {}),
+    ...(r.groupContext ? { groupContext: r.groupContext } : {}),
     requestedAmount: field(r.amount),
     requestedTermMonths: field(r.termMonths),
     financingPurpose: field(r.purpose === "UNKNOWN" ? null : r.purpose),

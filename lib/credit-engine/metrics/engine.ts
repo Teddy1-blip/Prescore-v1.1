@@ -735,6 +735,62 @@ export function buildBankStatementMetricsV2(input: MetricsEngineInput): { metric
     customers,
     suppliers,
     liquidity,
+    compliance: (() => {
+      const inflowByDate = new Map<string, number>();
+      const outflowByDate = new Map<string, number>();
+      const externalInList = externalIn.transactions;
+      const externalOutList = externalOut.transactions;
+      for (const tx of externalInList) {
+        if (!tx.bookingDate) continue;
+        inflowByDate.set(tx.bookingDate, (inflowByDate.get(tx.bookingDate) ?? 0) + tx.amount);
+      }
+      for (const tx of externalOutList) {
+        if (!tx.bookingDate) continue;
+        outflowByDate.set(tx.bookingDate, (outflowByDate.get(tx.bookingDate) ?? 0) + tx.amount);
+      }
+      const nextDayIso = (iso: string): string => {
+        const ms = Date.parse(`${iso}T00:00:00Z`);
+        return Number.isFinite(ms) ? new Date(ms + 86400000).toISOString().slice(0, 10) : iso;
+      };
+      let matchedFastTransitInflow = 0;
+      for (const [day, dayIn] of inflowByDate.entries()) {
+        const windowOut = (outflowByDate.get(day) ?? 0) + (outflowByDate.get(nextDayIso(day)) ?? 0);
+        if (dayIn > 0 && windowOut >= dayIn * 0.8) {
+          matchedFastTransitInflow += dayIn;
+        }
+      }
+      const hasInflows = externalIn.amount > 0 && externalInList.length > 0;
+      const outflowToInflow = ratioMetric("BSM-COMP-001", input, externalOut, externalIn, "Gross external cash outflow divided by gross external cash inflow", []);
+      const fastTransitVal = hasInflows ? round(matchedFastTransitInflow / externalIn.amount, 4) : null;
+      const fastTransitShare = metric("BSM-COMP-002", input, {
+        value: fastTransitVal,
+        unit: "RATIO",
+        status: hasInflows ? "KNOWN" : "UNKNOWN",
+        confidence: hasInflows ? outflowToInflow.confidence : "UNKNOWN",
+        basis: "Share of external inflow days where same-day or next-day external outflows cover at least 80% of inflows",
+        included: [],
+        aggregate: externalIn,
+        warnings: hasInflows ? [] : ["NO_EXTERNAL_INFLOWS_FOR_TRANSIT"],
+      });
+      const transitVal = hasInflows && outflowToInflow.value !== null && fastTransitVal !== null
+        ? round(Math.min(1, Math.max(0, outflowToInflow.value)) * 0.5 + fastTransitVal * 0.5, 4)
+        : null;
+      const confRank: Record<MetricConfidence, number> = { HIGH: 3, MEDIUM: 2, LOW: 1, UNKNOWN: 0 };
+      const transitConfidence: MetricConfidence = transitVal !== null
+        ? (confRank[outflowToInflow.confidence] <= confRank[fastTransitShare.confidence] ? outflowToInflow.confidence : fastTransitShare.confidence)
+        : "UNKNOWN";
+      const transitIndex = metric("BSM-COMP-003", input, {
+        value: transitVal,
+        unit: "RATIO",
+        status: transitVal !== null ? "KNOWN" : "UNKNOWN",
+        confidence: transitConfidence,
+        basis: "Composite transit indicator combining capped outflow-to-inflow ratio (50%) and 0-1 day fast transit share (50%)",
+        included: [],
+        aggregate: externalIn,
+        warnings: transitVal !== null ? [] : ["INSUFFICIENT_TRANSIT_EVIDENCE"],
+      });
+      return { outflowToInflowRatio: outflowToInflow, fastTransitShare, transitIndex };
+    })(),
     quality: {
       sourceIntegrityConfidence: input.integrity?.confidence ?? null,
       unknownInflowShare: externalIn.amount ? round(unknownInflow.amount / externalIn.amount, 4) : null,

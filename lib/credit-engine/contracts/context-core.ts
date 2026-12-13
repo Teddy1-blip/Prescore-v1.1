@@ -29,3 +29,27 @@ export const CASE_URGENCIES = [
   "LATER",
   "UNKNOWN",
 ] as const;
+
+export const COLLATERAL_ASSET_TYPES = [
+  "REAL_ESTATE",
+  "EQUIPMENT",
+  "VEHICLES",
+  "INVENTORY",
+  "SECURITIES",
+  "OTHER",
+] as const;
+
+export type CollateralAssetType = typeof COLLATERAL_ASSET_TYPES[number];
+
+export type CollateralProfileV1 = {
+  marketValue: number | null;
+  assetType?: CollateralAssetType;
+  ltvOverride?: number | null;
+};
+
+export type GroupContextV1 = {
+  entityCount?: number | null;
+  totalGroupRevenue?: number | null;
+  totalGroupEbitda?: number | null;
+  otherEntitiesDebt?: number | null;
+};

@@ -195,6 +195,11 @@ export type BankStatementMetricsV2 = {
     nearZeroBalanceDays: MetricResult;
     negativeReconstructedBalanceDays: MetricResult;
   };
+  compliance?: {
+    outflowToInflowRatio: MetricResult;
+    fastTransitShare: MetricResult;
+    transitIndex: MetricResult;
+  };
   quality: {
     sourceIntegrityConfidence: number | null;
     unknownInflowShare: number | null;

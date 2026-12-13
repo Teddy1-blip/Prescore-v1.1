@@ -1,8 +1,8 @@
 import type { AnalysisResult } from './bank-intake.ts';
 import type { CompanyProfileData } from '../../company-profile.ts';
 import type { RiskAssessmentV1, RiskEvidenceRef } from './risk.ts';
-import { FINANCING_PURPOSES, REQUESTED_PRODUCTS, CASE_URGENCIES } from './context-core.ts';
-export { FINANCING_PURPOSES, REQUESTED_PRODUCTS, CASE_URGENCIES };
+import { FINANCING_PURPOSES, REQUESTED_PRODUCTS, CASE_URGENCIES, COLLATERAL_ASSET_TYPES, type CollateralAssetType, type CollateralProfileV1, type GroupContextV1 } from './context-core.ts';
+export { FINANCING_PURPOSES, REQUESTED_PRODUCTS, CASE_URGENCIES, COLLATERAL_ASSET_TYPES, type CollateralAssetType, type CollateralProfileV1, type GroupContextV1 };
 export const CONTEXT_ENGINE_VERSION='PRESCORE-CONTEXT-ENGINE-1.0.0-SHADOW';
 export const CONTEXT_RULES_VERSION='PRESCORE-CONTEXT-RULES-1.0.0-PRE-INDEX';
 export const CONTEXT_METHODOLOGY='PRESCORE_CONTEXT_PRE_INDEX_V1';
@@ -22,6 +22,6 @@ export type ContextRule={code:string;version:string;domain:ContextDomain;require
 export type ContextSummary={evaluatedRuleCount:number;supportedRelationCount:number;corroboratingCount:number;mitigatingCount:number;explanatoryCount:number;neutralCount:number;requiresReviewCount:number;riskFindingsWithContextCount:number;riskFindingsWithoutContextCount:number;evidenceConfidence:ContextConfidence;warnings:string[]};
 export type ContextAssessmentV1={version:string;ruleRegistryVersion:string;methodology:string;mode:'SHADOW';companyInn:string;asOfDate:string;facts:ContextFactV1[];evaluations:ContextRuleEvaluation[];relations:ContextRelationV1[];summary:ContextSummary;warnings:string[]};
 export type FinancingCaseField<T>={value:T|null;source:ContextSourceClass;status:ContextStatus;confidence:ContextConfidence;evidenceAsOf:string|null;warnings:string[]};
-export type FinancingCaseInputV1={caseId:string;companyInn:string;asOfDate:string;requestedAmount:FinancingCaseField<number>;requestedTermMonths:FinancingCaseField<number>;financingPurpose:FinancingCaseField<typeof FINANCING_PURPOSES[number]>;requestedProduct:FinancingCaseField<typeof REQUESTED_PRODUCTS[number]>;urgency:FinancingCaseField<typeof CASE_URGENCIES[number]>;contractReference?:FinancingCaseField<string>;collateralInformation?:FinancingCaseField<string>;clientExplanation?:FinancingCaseField<string>};
+export type FinancingCaseInputV1={caseId:string;companyInn:string;asOfDate:string;requestedAmount:FinancingCaseField<number>;requestedTermMonths:FinancingCaseField<number>;financingPurpose:FinancingCaseField<typeof FINANCING_PURPOSES[number]>;requestedProduct:FinancingCaseField<typeof REQUESTED_PRODUCTS[number]>;urgency:FinancingCaseField<typeof CASE_URGENCIES[number]>;contractReference?:FinancingCaseField<string>;collateralInformation?:FinancingCaseField<string>;clientExplanation?:FinancingCaseField<string>;collateralProfile?:CollateralProfileV1;groupContext?:GroupContextV1};
 export type ContextShadowInput={analysis:Pick<AnalysisResult,'companyInn'|'sourceManifest'|'creditHistory'|'creditPortfolioV1'|'financialAnalysisV2'|'metricsV2'|'reconciliationV1'>;companyProfile?:CompanyProfileData;riskAssessment:RiskAssessmentV1;asOfDate:string;financingCase?:FinancingCaseInputV1};
 export type ContextShadowFields={contextAssessmentV1?:ContextAssessmentV1;contextEngineWarnings:string[]};

@@ -1,5 +1,5 @@
 export const RISK_ENGINE_VERSION = "PRESCORE-RISK-ENGINE-1.0.0-SHADOW";
-export const RISK_REGISTRY_VERSION = "PRESCORE-RISK-RULES-1.0.0-PRE-CALIBRATION";
+export const RISK_REGISTRY_VERSION = "PRESCORE-RISK-RULES-1.1.0-PRE-CALIBRATION";
 export const RISK_METHODOLOGY = "PRESCORE_ANALYTICAL_PRE_CREDIT_LAB_V1";
 export type RiskScope = "GLOBAL_STOP" | "CREDIT_RISK" | "DATA_REVIEW" | "INFORMATION";
 export type RiskSeverity = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFO";
@@ -7,7 +7,7 @@ export type RiskDecisionImpact = "BLOCKING" | "REVIEW" | "NON_BLOCKING";
 export type RiskCalibrationClass = "FACTUAL" | "PRE_CREDIT_LAB" | "DATA_QUALITY";
 export type RiskRuleStatus = "TRIGGERED" | "NOT_TRIGGERED" | "INSUFFICIENT_DATA" | "NOT_APPLICABLE";
 export type RiskConfidence = "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN";
-export type RiskDomain = "LEGAL" | "FINANCIAL" | "CASH_FLOW" | "DEBT_SERVICE" | "CREDIT_HISTORY" | "CREDIT_PORTFOLIO" | "RECONCILIATION" | "DATA_QUALITY";
+export type RiskDomain = "LEGAL" | "FINANCIAL" | "CASH_FLOW" | "DEBT_SERVICE" | "CREDIT_HISTORY" | "CREDIT_PORTFOLIO" | "COMPLIANCE" | "RECONCILIATION" | "DATA_QUALITY";
 export type EntityLifecycleState = "ACTIVE" | "LIQUIDATION" | "TERMINATED" | "BANKRUPTCY_ACTIVE" | "OTHER" | "UNKNOWN";
 export type RiskEvidenceRef = { evidenceId: string; sourceId: string | null; sourceType: string | null; metricCode: string | null; factCode: string | null;
   portfolioObligationId: string | null; reconciliationFindingId: string | null; value: number | string | boolean | null; unit: string | null;

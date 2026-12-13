@@ -9,7 +9,7 @@ export function bankFacts({ analysis: a, asOfDate }: RiskShadowInput): RiskFact[
   const current = validSources && freshness(bank.period.to, asOfDate, age.bank) && sources.every(s => s.status === "READY");
   const full = validSources && !bank.period.overlapMonths && (bank.period.fullMonths >= 3 || (bank.period.fullMonths > 0 && !bank.period.partialMonths && !bank.period.missingMonths));
   const period = { from: bank.period.from, to: bank.period.to, asOf: bank.period.to }, base = { period, sourceIds: sources.map(s => s.sourceId), sourceTypes: ["BANK_STATEMENT"] };
-  const read = (code: string, metric: MetricResult | undefined, expectedUnit: MetricResult["unit"], requiresFull = false) => fact(a.companyInn, code, "CASH_FLOW", metric?.value ?? null, { ...base, unit: expectedUnit,
+  const read = (code: string, metric: MetricResult | undefined, expectedUnit: MetricResult["unit"], requiresFull = false, domain: RiskFact["domain"] = "CASH_FLOW") => fact(a.companyInn, code, domain, metric?.value ?? null, { ...base, unit: expectedUnit,
     status: metric && validSources && (!requiresFull || full) && metric.unit === expectedUnit ? metric.status : "UNKNOWN",
     confidence: metric ? (current ? metric.confidence : weakest(metric.confidence, "MEDIUM")) : "UNKNOWN",
     origin: "DERIVED", sourceMetricCode: metric?.code,
@@ -17,6 +17,8 @@ export function bankFacts({ analysis: a, asOfDate }: RiskShadowInput): RiskFact[
   const out = [read("BANK_DEBT_SERVICE_RATIO", bank.debtService.debtServiceToOperatingReceipts, "RATIO", true), read("BANK_TOP1", bank.customers.directCustomerTop1, "RATIO"),
     read("BANK_CONCENTRATION_COVERAGE", bank.customers.directCustomerConcentrationCoverage, "RATIO"), read("BANK_IDENTITY_COVERAGE", bank.customers.directCustomerIdentityCoverage, "RATIO"), read("BANK_INTERMEDIATED_SHARE", bank.customers.intermediatedOperatingShare, "RATIO"),
     read("BANK_UNCLEAR_CASH_SHARE", bank.individualAndCash.unclearIndividualAndCashShare, "RATIO"), read("BANK_NEGATIVE_RECONSTRUCTED_DAYS", bank.liquidity.negativeReconstructedBalanceDays, "DAYS")];
+  if (bank.tax?.taxToOperatingCashReceipts) out.push(read("BANK_TAX_TO_OPERATING_RATIO", bank.tax.taxToOperatingCashReceipts, "RATIO", true, "COMPLIANCE"));
+  if (bank.compliance?.transitIndex) out.push(read("BANK_TRANSIT_INDEX", bank.compliance.transitIndex, "RATIO", true, "COMPLIANCE"));
   const trend = read("BANK_OPERATING_TREND", bank.operating.operatingReceiptsTrend, "PERCENT", true);
   if (bank.operating.operatingReceiptsTrend.unit !== "PERCENT") { trend.status = "NOT_APPLICABLE"; trend.value = null; trend.warnings.push("OPERATING_TREND_UNIT_NOT_PERCENT"); }
   out.push(trend);

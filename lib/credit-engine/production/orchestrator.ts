@@ -29,7 +29,7 @@ import { buildActionPlan } from '../action-plan/engine.ts';
 import { buildExplainability } from '../explainability/engine.ts';
 import { buildClientReportModel } from '../client-report/adapter.ts';
 
-export const CANONICAL_WIRING_VERSION = 'PRESCORE-CANONICAL-WIRING-1.2.0';
+export const CANONICAL_WIRING_VERSION = 'PRESCORE-CANONICAL-WIRING-1.3.0';
 export type CanonicalSavedInput = {
   analysis: AnalysisResult;
   companyProfile?: CompanyProfileData;
@@ -114,7 +114,8 @@ function clampEnvelopeReceipts(sources: SourceEnvelope[], cutoff: string) {
 // Both saved bank analyses and source-only dossiers pass through the same decision stages.
 export function decisionStages(riskAssessment:ReturnType<typeof evaluateRiskFacts>,contextAssessment:ReturnType<typeof buildContextAssessment>,
     creditPortfolio:ReturnType<typeof buildCreditPortfolio>,asOfDate:string, bank?:{analysis:AnalysisResult;metrics:NonNullable<AnalysisResult['metricsV2']>},
-    scenarios?:DebtCapacityScenarioInputV1[],experiment?:ExperimentalMethodology,stage:(name:string)=>void=()=>{}){
+    scenarios?:DebtCapacityScenarioInputV1[],experiment?:ExperimentalMethodology,stage:(name:string)=>void=()=>{},
+    capacityContext?:{financialAnalysis?:ReturnType<typeof buildFinancialAnalysis>;collateralProfile?:FinancingCaseInputV1['collateralProfile'];groupContext?:FinancingCaseInputV1['groupContext']}){
     const base = {riskAssessment, contextAssessment, asOfDate};
     stage('INDEX'); const prescoreIndex = buildPrescoreIndex(base);
     const indexed = {...base, prescoreIndex};
@@ -123,7 +124,7 @@ export function decisionStages(riskAssessment:ReturnType<typeof evaluateRiskFact
     stage('ASSESSMENT'); const creditAssessment = buildCreditAssessment(ready);
     if (bank) creditAssessment.bankObservations = observedBankProfile(bank.analysis,bank.metrics,riskAssessment,creditPortfolio);
     const assessed = {...ready, creditAssessment, creditPortfolio};
-    stage('CAPACITY'); const debtCapacity = buildDebtCapacity({...assessed, ...(bank?{bankMetrics:bank.metrics}:{bankMetrics:null,sourceOnly:true}), scenarios});
+    stage('CAPACITY'); const debtCapacity = buildDebtCapacity({...assessed, ...(bank?{bankMetrics:bank.metrics}:{bankMetrics:null,sourceOnly:true}), scenarios, ...(capacityContext?.financialAnalysis?{financialAnalysis:capacityContext.financialAnalysis}:{}), ...(capacityContext?.collateralProfile?{collateralProfile:capacityContext.collateralProfile}:{}), ...(capacityContext?.groupContext?{groupContext:capacityContext.groupContext}:{})});
     const capacity = {...assessed, debtCapacity};
     stage('PRODUCTS'); const productSelection = buildProductSelection(capacity);
     const products = {...capacity, productSelection};
@@ -300,7 +301,21 @@ export function buildCanonicalCreditAnalysis(input: CanonicalSavedInput, experim
     const riskAssessment = evaluateRiskFacts({companyInn: a.companyInn, asOfDate, facts: adaptRiskFacts({analysis, companyProfile, asOfDate})}, experiment?.riskRules);
     stage = 'CONTEXT';
     const contextAssessment = buildContextAssessment({analysis, companyProfile, riskAssessment, asOfDate, financingCase});
-    const decisions = decisionStages(riskAssessment,contextAssessment,creditPortfolio,asOfDate,hasBankMetrics&&a.metricsV2?{analysis:a,metrics:a.metricsV2}:undefined,scenarios,experiment,next=>{stage=next;});
+    const decisions = decisionStages(
+      riskAssessment,
+      contextAssessment,
+      creditPortfolio,
+      asOfDate,
+      hasBankMetrics && a.metricsV2 ? {analysis: a, metrics: a.metricsV2} : undefined,
+      scenarios,
+      experiment,
+      next => {stage = next;},
+      {
+        financialAnalysis,
+        collateralProfile: financingCase?.collateralProfile ?? a.financingRequestV1?.collateralProfile,
+        groupContext: financingCase?.groupContext ?? a.financingRequestV1?.groupContext,
+      },
+    );
     const {actionPlan,...recommendations}=decisions;
     stage = 'EXPLAINABILITY';
     const receipts=new Map<string,DecisionReceipt>(allSources.map(s=>[s.sourceId,publicReceipt(s)]));

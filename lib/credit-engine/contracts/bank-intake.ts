@@ -169,6 +169,8 @@ export type FinancingRequestRecord = {
   annualRatePercent: number | null;
   contractReference?: string;
   urgency?: typeof CASE_URGENCIES[number];
+  collateralProfile?: import("./context-core.ts").CollateralProfileV1;
+  groupContext?: import("./context-core.ts").GroupContextV1;
   receivedAt: string;
 };
 
