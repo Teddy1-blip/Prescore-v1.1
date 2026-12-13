@@ -216,10 +216,10 @@ export function buildBusinessValuation(input: BusinessValuationInputV1): Busines
   const netAssets3600 = knownVal(snap?.reportedNetAssets);
   const equity1300 = knownVal(snap?.balance.EQUITY) ?? knownVal(snap?.equityNetAssetsProxy);
   const collateralVal =
-    typeof collateralProfile?.estimatedMarketValue === "number" &&
-    Number.isFinite(collateralProfile.estimatedMarketValue) &&
-    collateralProfile.estimatedMarketValue > 0
-      ? roundRub(collateralProfile.estimatedMarketValue)
+    typeof collateralProfile?.marketValue === "number" &&
+    Number.isFinite(collateralProfile.marketValue) &&
+    collateralProfile.marketValue > 0
+      ? roundRub(collateralProfile.marketValue)
       : null;
 
   let assetFloor: AssetFloorV1 = {
