@@ -610,6 +610,59 @@ function ClientV2Home({
         ))}
       </section>
 
+      <section className="cv2-panel cv2-home-guide-card" aria-label="Внутренние резервы и внешнее финансирование">
+        <header className="cv2-panel-head">
+          <div>
+            <span className="cv2-eyebrow">ПУТЕВОДИТЕЛЬ ПО ФИНАНСИРОВАНИЮ</span>
+            <h2>Внутренние резервы vs Внешнее финансирование</h2>
+          </div>
+          {availableViews.includes('financing') && (
+            <button type="button" className="cv2-btn cv2-btn-primary" onClick={() => choose('financing')}>
+              Открыть путеводитель и What-If <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          )}
+        </header>
+        {report?.financingGuide ? (
+          <div className="cv2-home-guide-metrics">
+            <div className="cv2-home-guide-metric">
+              <span>Найдено внутренних резервов</span>
+              <strong className="cv2-num">
+                {report.financingGuide.totalInternalReserveRub !== null
+                  ? money(report.financingGuide.totalInternalReserveRub)
+                  : 'Загрузите БФО / БКИ'}
+              </strong>
+              <small>
+                {report.financingGuide.totalInternalAnnualSavingsRub && report.financingGuide.totalInternalAnnualSavingsRub > 0
+                  ? `Плюс экономия на рефинансировании: ${money(report.financingGuide.totalInternalAnnualSavingsRub)}/год`
+                  : report.financingGuide.workingCapital.cccDays !== null
+                    ? `Финансовый цикл (CCC): ${report.financingGuide.workingCapital.cccDays} дн.`
+                    : 'Дебиторка, запасы и свободные лимиты'}
+              </small>
+            </div>
+            <div className="cv2-home-guide-metric">
+              <span>Внешняя ёмкость (ориентир)</span>
+              <strong className="cv2-num">
+                {report.financingGuide.externalUnsecuredLimitRub !== null
+                  ? money(report.financingGuide.externalUnsecuredLimitRub)
+                  : capacityVal !== null
+                    ? `${money(capacityVal)} / мес`
+                    : 'Не подтверждена'}
+              </strong>
+              <small>
+                {report.financingGuide.externalSecuredLimitRub !== null
+                  ? `С учётом залога: ${money(report.financingGuide.externalSecuredLimitRub)}`
+                  : 'Беззалоговый ориентир по текущему профилю'}
+              </small>
+            </div>
+          </div>
+        ) : (
+          <p className="cv2-muted">
+            {report?.financingGuideTeaser?.summaryRu ??
+              'Сравнение стоимости внутренних резервов (CCC, свободные лимиты, рефинансирование) и внешних продуктов доступно в полном расчёте Atlas.'}
+          </p>
+        )}
+      </section>
+
       <div className="cv2-home-columns">
         <section className="cv2-panel" aria-label="Ключевые риски и стоп-факторы">
           <header className="cv2-panel-head">

@@ -36,6 +36,8 @@ export type ClientReportModelV1={
  financialAnalysis?:PublicFinancialAnalysis|null;
  reconciliation?:PublicReconciliation;
  expertise?:PrescoreExpertiseV1;
+ financingGuide?:import("./financing-guide.ts").FinancingGuideV1;
+ financingGuideTeaser?:import("./financing-guide.ts").FinancingGuideTeaserV1;
  analysisV3?:AnalysisV3Presentation;
  visual:ClientReportVisualV1;
  meta:{snapshot?:import("./decision-snapshot.ts").DecisionSnapshotV1;version:string;policyVersion:string;policyFingerprint:string;methodology:string;mode:'INTERNAL_PREVIEW'|'SAVED_ANALYSIS';entitlement:'FREE'|'FULL';asOfDate:string};

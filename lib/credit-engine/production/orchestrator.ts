@@ -28,8 +28,9 @@ import { buildRecommendations } from '../recommendations/engine.ts';
 import { buildActionPlan } from '../action-plan/engine.ts';
 import { buildExplainability } from '../explainability/engine.ts';
 import { buildClientReportModel } from '../client-report/adapter.ts';
+import { buildFinancingGuide } from '../financing-guide/engine.ts';
 
-export const CANONICAL_WIRING_VERSION = 'PRESCORE-CANONICAL-WIRING-1.3.0';
+export const CANONICAL_WIRING_VERSION = 'PRESCORE-CANONICAL-WIRING-1.4.0';
 export type CanonicalSavedInput = {
   analysis: AnalysisResult;
   companyProfile?: CompanyProfileData;
@@ -331,13 +332,26 @@ export function buildCanonicalCreditAnalysis(input: CanonicalSavedInput, experim
     }
     const explainability = buildExplainability({...recommendations, actionPlan, sourceReceipts:[...receipts.values()]}, undefined, experiment?.recommendationRegistry);
     const reportInput = {...recommendations, actionPlan, explainability, company: {name: a.companyName, inn: a.companyInn}};
+    stage = 'FINANCING_GUIDE';
+    const financingGuide = buildFinancingGuide({
+      asOfDate,
+      financialAnalysis,
+      bankMetrics: hasBankMetrics ? a.metricsV2 : undefined,
+      creditPortfolio,
+      debtCapacity: decisions.debtCapacity,
+      productSelection: decisions.productSelection,
+      financingCase,
+      requestedAmountRub: a.financingRequestV1?.amount ?? null,
+      requestedTermMonths: a.financingRequestV1?.termMonths ?? null,
+      requestedAnnualRatePct: a.financingRequestV1?.annualRatePercent ?? null,
+    });
     stage = 'CLIENT_REPORT'; const model = buildClientReportModel(reportInput, {entitlement: 'FULL', mode: 'SAVED_ANALYSIS'});
     const checko=checkoSummary(p,a.checkoAttempt);
     if(checko)model.checko=checko;
     return {version: CANONICAL_WIRING_VERSION, analysisId: a.id,
       inputFingerprint: id('canonical-input', stable({asOfDate, integrity: a.integrity, legal: a.legalRegistryV1, bki: a.creditHistory, metrics: a.metricsV2, snapshots: currentSnapshots, portfolio: creditPortfolio, manifest, profile: p, financingCase, scenarios})),
       sourceObservations,
-      financialAnalysis, reconciliation, ...reportInput, model};
+      financialAnalysis, reconciliation, financingGuide, ...reportInput, model};
   } catch (error) {
     if (error instanceof CanonicalUnavailable) throw error;
     // Neither raw provider errors nor client evidence are sent to the browser/logs.

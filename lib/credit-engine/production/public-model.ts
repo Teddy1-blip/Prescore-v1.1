@@ -38,9 +38,19 @@ export function publicCanonicalModel(model: ClientReportModelV1, result?: Canoni
   delete copy.expertise;
   delete copy.financialAnalysis;
   delete copy.reconciliation;
+  delete copy.financingGuide;
+  delete copy.financingGuideTeaser;
   if(result && copy.meta.entitlement === 'FULL') {copy.financialAnalysis=publicFinancialAnalysis(result);copy.reconciliation=publicReconciliation(result);}
   if (result && copy.meta.entitlement === 'FULL') copy.expertise = buildExpertise(result, copy);
-  if (copy.meta.entitlement === 'FREE') delete copy.analysisV3;
+  if (result && copy.meta.entitlement === 'FULL' && result.financingGuide) copy.financingGuide = structuredClone(result.financingGuide);
+  if (copy.meta.entitlement === 'FREE') {
+    delete copy.analysisV3;
+    copy.financingGuideTeaser = {
+      locked: true,
+      summaryRu: 'Полный расчёт внутренних резервов (CCC, невыбранные лимиты, экономия на рефинансировании, утечки ликвидности) и сравнение стоимости инструментов в рублях доступны на тарифе FULL.',
+      ctaLabelRu: 'Открыть полный расчёт Atlas',
+    };
+  }
   delete copy.meta.snapshot;
   if (result && copy.meta.entitlement === 'FULL' && copy.meta.mode === 'SAVED_ANALYSIS') {
     copy.meta.snapshot = decisionSnapshot(result);

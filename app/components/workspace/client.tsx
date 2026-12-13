@@ -20,6 +20,7 @@ import {ClientOverview} from './client-launch-overview';
 import {FullCreditAnalysis,FinancingProducts,DebtPortfolio,ActionPlan} from './client-analysis';
 import {BankingLedger} from './banking-ledger';
 import {FinancingRequest} from './financing-request';
+import {FinancingGuidePanel} from './financing-guide';
 import {BrokerPermissions} from './client-operations';
 import {DocumentSources} from './client-documents';
 import {FinancialStatements} from './client-financials';
@@ -203,7 +204,7 @@ export function ClientWorkspaceView({presentation='v2',asClient,adminMode=false}
  {view==='bfo'&&model&&<FinancialStatements model={model}/>}
  {view==='analysis'&&model&&<FullCreditAnalysis key={selectedId} compactHeader={showApproved} statementMatrix={currentMatrix?<BfoMatrix matrix={currentMatrix}/>:null} model={model} dossierId={locked||agentWorkspace?undefined:dossierId} retry={refresh}/>}
   {view==='actions'&&model&&(model.full?<ActionPlan key={selectedId} model={model}/>:<FullAccessNotice model={model} retry={refresh} diagnosticMessage={state.diagnostic}/>)}
- {view==='financing'&&model&&<><div className="pc-page-title"><div><h1>Финансирование</h1><p>Цель, параметры и подходящие механизмы финансирования</p></div></div><FinancingRequest key={selectedId+'-request'} model={model} saved={refresh}/><FinancingProducts model={model} showHeading={false}/>{operationsReady&&!operationsError&&<Crm key={selectedId+'-financing-deals'} readOnly={locked} adminMode={adminMode} deals={currentDeals} analyses={[selected]} selected={selected} addDeal={addDeal} updateDeal={updateDeal}/>} {!operationsReady&&!operationsError&&<p role="status">Загружаем заявки и переписку…</p>}</>}
+ {view==='financing'&&model&&<><div className="pc-page-title"><div><h1>Финансирование</h1><p>Путеводитель по внутренним резервам, сравнение инструментов и симулятор What-If</p></div></div><FinancingGuidePanel key={selectedId+'-guide'} model={model} choose={choose}/><FinancingRequest key={selectedId+'-request'} model={model} saved={refresh}/><FinancingProducts model={model} showHeading={false}/>{operationsReady&&!operationsError&&<Crm key={selectedId+'-financing-deals'} readOnly={locked} adminMode={adminMode} deals={currentDeals} analyses={[selected]} selected={selected} addDeal={addDeal} updateDeal={updateDeal}/>} {!operationsReady&&!operationsError&&<p role="status">Загружаем заявки и переписку…</p>}</>}
  {view==='obligations'&&<>{model?<DebtPortfolio key={selectedId} model={model} embedded={showApproved}/>:<div className="pc-page-title"><div><h1>Обязательства</h1><p>Добавьте отчёт БКИ или кредитный договор в досье компании.</p></div></div>}</>}
  {view==='documents'&&<><div className="pc-page-title"><div><h1>Документы</h1><p>Комплект источников и файлы компании</p></div></div>{!locked&&<nav className="pc-source-actions" aria-label="Добавить источники анализа"><a href="#dossier-intake">Добавить документ в досье</a></nav>}{model&&<DocumentSources model={model} readOnly={locked} externalEnabled={modules.company!==false} saved={locked?undefined:refreshSource}/>}{!locked&&<BrokerPermissions key={selectedId+'-permissions'} analysisId={selectedId}/>}</>}
  {view==='applications'&&!operationsReady&&!operationsError&&<p role="status">Загружаем заявки…</p>}
