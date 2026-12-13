@@ -90,11 +90,13 @@ export function buildExpressInnProfile(
     const rev = allMetrics.find((m) => m.key === "REVENUE")?.value;
     const net = allMetrics.find((m) => m.key === "NET_PROFIT")?.value;
     const cccDays = model?.full?.report.financingGuide?.workingCapital.cccDays ?? null;
+    const periodEnd = latest.period.to ?? latest.period.asOf ?? null;
+    const periodYear = periodEnd ? periodEnd.slice(0, 4) : null;
     preliminaryFull = {
-      periodLabelRu: latest.period.year
-        ? `Отчётность за ${latest.period.year} г.`
-        : latest.period.to
-          ? `Отчётность на ${latest.period.to}`
+      periodLabelRu: periodYear && /^\d{4}$/.test(periodYear)
+        ? `Отчётность за ${periodYear} г.`
+        : periodEnd
+          ? `Отчётность на ${periodEnd}`
           : "Последняя открытая БФО",
       revenueRub: typeof rev === "number" && Number.isFinite(rev) ? rev : null,
       netProfitRub: typeof net === "number" && Number.isFinite(net) ? net : null,

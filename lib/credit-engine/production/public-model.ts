@@ -120,7 +120,8 @@ export function publicCanonicalModel(model: ClientReportModelV1, result?: Canoni
       ...(dc?.securedCapacity?.warnings ?? []),
       ...(dc?.groupContextAdjustment?.warnings ?? []),
       ...(result.financialAnalysis?.quality.warnings ?? []),
-      ...(result.sourceObservations ?? []).flatMap(s => s.warnings ?? []),
+      ...(result.reconciliation?.warnings ?? []),
+      ...(result.riskAssessment?.facts ?? []).flatMap(f => f.warnings ?? []),
     ];
     const notes: string[] = [];
     for (const w of rawWarnings) {
