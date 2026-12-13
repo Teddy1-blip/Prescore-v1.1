@@ -45,7 +45,27 @@ export type CanonicalAnalystContextV1 = {
   index?: { value: number | null; status: string; confidence: string };
   readiness?: { level: string; status: string; confidence: string; constraints: SafeFactor[] };
   assessment?: { status: string; confidence: string };
-  debt?: { status: string; confidence: string; observed: SafeValue; scheduled: SafeValue; current: SafeValue; nearTermCurrent: SafeValue; recurringUsesPortfolio:boolean; nearTermUsesPortfolio:boolean; prudentialIncrementalMonthly: number | null; state: string; scenarios: { annualRatePercent: number; termMonths: number; monthlyCapacity: number | null; principalEquivalent: number | null; confidence: string }[] };
+  debt?: {
+    status: string; confidence: string; observed: SafeValue; scheduled: SafeValue; current: SafeValue; nearTermCurrent: SafeValue;
+    recurringUsesPortfolio: boolean; nearTermUsesPortfolio: boolean; prudentialIncrementalMonthly: number | null; state: string;
+    scenarios: { annualRatePercent: number; termMonths: number; monthlyCapacity: number | null; principalEquivalent: number | null; confidence: string }[];
+    dualCeiling?: { bindingCeiling: string; turnoverPrudentialMonthly: number | null; profitabilityPrudentialMonthly: number | null; monthlyProxyEbitda: number | null; operatingMargin: number | null };
+    coverageRatios?: { proFormaDscrPrudential: number | null; proFormaIcr: number | null };
+    rateStressScenarios?: { label: string; annualRatePercent: number; termMonths: number; maxPrincipalPrudential: number | null; proFormaDscrPrudential: number | null }[];
+    unsecuredMaxPrincipalPrudential?: number | null;
+    securedAvailable?: boolean;
+    securedMaxPrincipalPrudential?: number | null;
+    groupContextNoteRu?: string | null;
+  };
+  account51Reconciliation?: { periodFrom: string | null; periodTo: string | null; status: string; cardInflow: number | null; bankInflow: number | null; cardOutflow: number | null; bankOutflow: number | null }[];
+  financingGuide?: {
+    targetAmountRub: number | null;
+    totalInternalReserveRub: number | null;
+    totalInternalAnnualSavingsRub: number | null;
+    workingCapital: { dsoDays: number | null; dioDays: number | null; dpoDays: number | null; cccDays: number | null; netWorkingCapitalLockedRub: number | null; status: string };
+    internalReserves: { kind: string; title: string; status: string; amountRub: number | null; annualSavingsRub: number | null; summary: string }[];
+    comparison: { category: string; title: string; availability: string; estimatedLimitRub: number | null; annualRatePct: number | null; monthlyPaymentRub: number | null; annualCostRub: number | null; proFormaDscr: number | null }[];
+  };
   portfolio?: { type: string; principal: SafeValue; reportedPrincipal?: SafeValue; payment: SafeValue; overdue: SafeValue; nextPayment?:SafeValue; nextDate?:SafeValue }[];
   enrichment?: {source:string; available:boolean; explanation:string; comparison:string};
   financials?: {source:string;from:string|null;to:string|null;kind:string;flowPeriodType:string;monthsCovered:number|null;metrics:{label:string;value:number|string|null;unit:string;status:string}[]}[];
@@ -83,7 +103,7 @@ export function buildSanitizedCreditContext(question: string, model: WorkspaceMo
     ...(model.basic.bankingFacts.topCounterparties ?? []).map(x => x.name), ...(model.basic.sources.statements.bankNames ?? []),
     ...(r.analysisV3?.portfolio ?? []).flatMap(x => [x.id, typeof x.creditor.value === "string" ? x.creditor.value : ""])].filter(Boolean);
   const text = (s: string): string => {
-    let value = String(s ?? "");
+    let value = publicText(String(s ?? ""));
     for (const id of identities) value = value.split(id).join("[скрыто]");
     // Free-text evidence may contain identifiers. Policy derivations are never useful provider inputs.
     if (/threshold|policy|calculationBasis|формул|порог|вес(?:а|ов| коэффициент)|penalty/i.test(value)) return "Подробности внутренней методики не передаются.";
@@ -104,7 +124,7 @@ export function buildSanitizedCreditContext(question: string, model: WorkspaceMo
       metrics:f.metrics.filter(x => !/penalty|threshold|weight|maximum|policy|ceiling/i.test(x.bindingCode)).map(x=>({label:text(x.label),value:typeof x.value === "number" || typeof x.value === "boolean" ? x.value : null,unit:x.unit})),evidence:refs(claim?.sourceReferenceIds ?? [])};
   };
   const action = (a: PresentationActionV1): SafeAction => ({title:text(a.title),action:text(a.summary),steps:a.steps.map(text),evidenceRequired:a.evidence.map(text),status:text(a.status)});
-  const debtTopics = has("debt","products");
+  const debtTopics = has("debt","products","overview","index","readiness");
   const relevant = (s: string) => topic !== "concentration" || /концентрац|покупател|контрагент|дебитор|факторинг/i.test(s);
   const financialClaimIds = new Set(c.explainability.claims.filter(claim =>
     claim.sourceReferenceIds.length > 0 && claim.sourceReferenceIds.every(id => {
@@ -116,13 +136,38 @@ export function buildSanitizedCreditContext(question: string, model: WorkspaceMo
     .filter(item => financialClaimIds.has(item.claimId) && relevant(item.title+" "+item.summary))
     .slice(0,8).map(action);
   const sections = topic === "index" ? ["PRESCORE_INDEX","PRIMARY_DRIVERS"] : topic === "debt" ? ["DEBT_CAPACITY","DATA_QUALITY"] : topic === "products" ? ["PRODUCT_FIT","FINANCING_READINESS"] : topic === "actions" || topic === "meeting" ? ["ACTION_PLAN","RECOMMENDATIONS"] : ["financials","reconciliation","missing","enrichment"].includes(topic) ? ["DATA_QUALITY","LIMITATIONS","CONTEXT"] : topic === "readiness" ? ["FINANCING_READINESS","PRIMARY_DRIVERS"] : ["PRIMARY_DRIVERS","CONTEXT"];
+  // Full active risk parity with Carbon V2 UI & PDF (no silent truncation after 5th or 6th factor).
+  const fullRiskSource = r.allActiveRisks && r.allActiveRisks.length > 0 ? r.allActiveRisks : r.primaryFactors;
+  const dedupedLimitations: PresentationFactorV1[] = [];
+  const seenLim = new Set<string>();
+  for (const l of r.limitations) {
+    const k = `${l.title}|${l.text}`.toLocaleLowerCase("ru-RU");
+    if (seenLim.has(k)) continue;
+    seenLim.add(k);
+    dedupedLimitations.push(l);
+  }
   const context: CanonicalAnalystContextV1 = {
     version:"CanonicalAnalystContextV1",topic,topics,assessmentDate:validDay(r.meta.asOfDate),period:{...model.basic.analysis.period},
     globalStop:r.hero.globalStop,
     sources:{completeness:model.basic.sources.completeness,availability:model.basic.sources.availability.map(x=>({source:x.source,status:x.status,periodFrom:x.periodFrom,periodTo:x.periodTo,...(x.reportDate!==undefined?{reportDate:x.reportDate}:{})}))},
-    limitations:r.limitations.slice(0,6).map(factor), factors:r.primaryFactors.filter(x=>relevant(x.title+" "+x.text)).slice(0,6).map(factor),
-    explanations:c.explainability.claims.filter(x=>sections.includes(x.section)&&!['INDEX_COMPONENT','INDEX_CONTRIBUTION'].includes(x.claimKind)&&relevant(x.titleRu+" "+x.textRu)).slice(0,8).map(x=>({title:text(x.titleRu),text:text(x.textRu),confidence:x.confidence,metrics:x.valueBindings.filter(b=>b.rawValue!=null && !/threshold|weight|penalty|ceiling|maximum|policy/i.test(b.bindingCode)).map(b=>text(b.formattedValueRu)).slice(0,4),evidence:refs(x.sourceReferenceIds)})),
+    limitations:dedupedLimitations.slice(0,20).map(factor),
+    factors:fullRiskSource.filter(x=>relevant(x.title+" "+x.text)).slice(0,30).map(factor),
+    explanations:c.explainability.claims.filter(x=>sections.includes(x.section)&&!['INDEX_COMPONENT','INDEX_CONTRIBUTION'].includes(x.claimKind)&&relevant(x.titleRu+" "+x.textRu)).slice(0,12).map(x=>({title:text(x.titleRu),text:text(x.textRu),confidence:x.confidence,metrics:x.valueBindings.filter(b=>b.rawValue!=null && !/threshold|weight|penalty|ceiling|maximum|policy/i.test(b.bindingCode)).map(b=>text(b.formattedValueRu)).slice(0,4),evidence:refs(x.sourceReferenceIds)})),
   };
+  if (model.basic.account51Reconciliation?.length) {
+    context.account51Reconciliation = model.basic.account51Reconciliation.map(item => ({
+      periodFrom: item.period.cardFrom ?? null,
+      periodTo: item.period.cardTo ?? null,
+      status: item.status,
+      cardInflow: item.inflow.card,
+      bankInflow: item.inflow.bank,
+      cardOutflow: item.outflow.card,
+      bankOutflow: item.outflow.bank,
+    }));
+  }
+  if (r.sourceNotesRu?.length) {
+    context.sourceWarnings = [...r.sourceNotesRu];
+  }
   if (has("missing","meeting")){
     const present=(key:string)=>context.sources.availability.some(s=>s.source===key && ['READY','PARTIAL','STALE'].includes(s.status));
     context.missingDocuments=[];
@@ -141,13 +186,58 @@ export function buildSanitizedCreditContext(question: string, model: WorkspaceMo
   }
   if (debtTopics) {
     const d=c.debtCapacity;
+    const capV3=r.debtCapacitySummary;
     const amount=(v:{value:number|null;knowledge:string;confidence:string}):SafeValue=>({value:v.knowledge==="UNKNOWN"?null:v.value,knowledge:v.knowledge,confidence:v.confidence});
     context.debt={status:d.status,confidence:d.confidence,observed:amount(d.observedDebtServiceBasis),scheduled:amount(d.portfolioScheduledDebtService30d),current:amount(d.recurringView.existingDebtServiceAnchor),nearTermCurrent:amount(d.nearTerm30dView.existingDebtServiceAnchor),recurringUsesPortfolio:d.recurringView.existingDebtServiceAnchor.portfolioNumericallyUsed,nearTermUsesPortfolio:d.nearTerm30dView.existingDebtServiceAnchor.portfolioNumericallyUsed,prudentialIncrementalMonthly:d.headlineCapacity.monthlyIncrementalDebtServiceCapacity.prudential,state:d.headlineCapacity.monthlyIncrementalDebtServiceCapacity.state,
-      scenarios:d.scenarioResults.map(s=>({annualRatePercent:s.annualRatePercent,termMonths:s.termMonths,monthlyCapacity:s.prudentialMonthlyPaymentCapacity,principalEquivalent:s.prudentialPrincipalEquivalent,confidence:s.confidence}))};
+      scenarios:d.scenarioResults.map(s=>({annualRatePercent:s.annualRatePercent,termMonths:s.termMonths,monthlyCapacity:s.prudentialMonthlyPaymentCapacity,principalEquivalent:s.prudentialPrincipalEquivalent,confidence:s.confidence})),
+      ...(capV3 ? {
+        dualCeiling: { bindingCeiling: capV3.bindingCeiling, turnoverPrudentialMonthly: capV3.turnoverPrudentialMonthly, profitabilityPrudentialMonthly: capV3.profitabilityPrudentialMonthly, monthlyProxyEbitda: capV3.monthlyProxyEbitda, operatingMargin: capV3.operatingMargin },
+        coverageRatios: { proFormaDscrPrudential: capV3.proFormaDscrPrudential, proFormaIcr: capV3.proFormaIcr },
+        rateStressScenarios: capV3.rateStressScenarios,
+        unsecuredMaxPrincipalPrudential: capV3.unsecuredMaxPrincipalPrudential,
+        securedAvailable: capV3.securedAvailable,
+        securedMaxPrincipalPrudential: capV3.securedMaxPrincipalPrudential,
+        groupContextNoteRu: capV3.groupContextNoteRu,
+      } : {}),
+    };
     if(has("debt")) {
       const pv=(v:AnalysisV3Value):SafeValue=>({value:v.knowledge==="UNKNOWN"?null:typeof v.value==="string"?text(v.value):v.value,knowledge:v.knowledge,confidence:v.confidence,verification:v.verification,asOf:v.asOf});
       context.portfolio=r.analysisV3?.portfolio.map(o=>({type:o.type,principal:pv(o.principal),reportedPrincipal:o.reportedPrincipal?pv(o.reportedPrincipal):undefined,payment:pv(o.payment),overdue:pv(o.overdue),nextPayment:o.nextPayment?pv(o.nextPayment):undefined,nextDate:o.nextDate?pv(o.nextDate):undefined}));
     }
+  }
+  if (r.financingGuide && (has("overview","debt","products","financials","banking","actions","risks") || /резерв|ccc|цикл|дебитор|рефинанс|дешев|внутренн|внешн|лизинг|факторинг/i.test(question))) {
+    const g = r.financingGuide;
+    context.financingGuide = {
+      targetAmountRub: g.targetAmountRub,
+      totalInternalReserveRub: g.totalInternalReserveRub,
+      totalInternalAnnualSavingsRub: g.totalInternalAnnualSavingsRub,
+      workingCapital: {
+        dsoDays: g.workingCapital.dsoDays,
+        dioDays: g.workingCapital.dioDays,
+        dpoDays: g.workingCapital.dpoDays,
+        cccDays: g.workingCapital.cccDays,
+        netWorkingCapitalLockedRub: g.workingCapital.netWorkingCapitalLockedRub,
+        status: g.workingCapital.status,
+      },
+      internalReserves: g.internalReserves.map(item => ({
+        kind: item.kind,
+        title: text(item.titleRu),
+        status: item.status,
+        amountRub: item.amountRub,
+        annualSavingsRub: item.annualSavingsRub,
+        summary: text(item.summaryRu),
+      })),
+      comparison: g.comparison.map(row => ({
+        category: row.category,
+        title: text(row.titleRu),
+        availability: row.availability,
+        estimatedLimitRub: row.estimatedLimitRub,
+        annualRatePct: row.annualRatePct,
+        monthlyPaymentRub: row.monthlyPaymentRub,
+        annualCostRub: row.annualCostRub,
+        proFormaDscr: row.proFormaDscr,
+      })),
+    };
   }
   if(topic==="products") context.products=c.productSelection.candidates.map(p=>{const card=[...r.productFit.primary,...r.productFit.other].find(x=>x.family===p.productFamily);return {type:p.productFamily,fit:p.fitLevel,confidence:p.confidence,title:text(card?.title??p.productFamily),purpose:text(card?.purpose??"Назначение не подтверждено"),missing:(card?.missing??[]).map(text)};});
   if(has("banking","financials","debt","concentration","enrichment")) context.recommendations=financialRecommendations;
@@ -179,7 +269,7 @@ export function buildSanitizedCreditContext(question: string, model: WorkspaceMo
       ASSESSMENT_NOT_COMPLETE:'Кредитная оценка ещё не полна.',
       UNSPLIT_PAYMENT_NOT_PRINCIPAL_REDUCTION:'Неразделённый платёж не подтверждает уменьшение основного долга.',
     };
-    context.sourceWarnings=[...new Set(c.debtCapacity.warnings.filter(w=>warnings[w]).map(w=>warnings[w]))];
+    context.sourceWarnings=[...new Set([...(context.sourceWarnings??[]),...c.debtCapacity.warnings.filter(w=>warnings[w]).map(w=>warnings[w])])];
   }
   return context;
 }

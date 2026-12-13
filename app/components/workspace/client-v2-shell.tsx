@@ -9,6 +9,7 @@ import { date, FullAccessNotice, money } from './presentation';
 import { sourceLabel, sourceState } from './credit-depth';
 import { Why } from './client-insights';
 import { publicText } from '../../../lib/credit-engine/client-report/copy';
+import { buildExpressInnProfile } from '../../../lib/workspace/inn-express';
 import { ThemeCustomizer } from './theme-customizer';
 import './client-v2.css';
 
@@ -587,6 +588,74 @@ function ClientV2Home({
           {reportAction}
         </div>
       </header>
+
+      {!hasStatements && (() => {
+        const express = buildExpressInnProfile(model, { inn, name: model.basic.analysis.company.name || data.company });
+        return (
+          <section className="cv2-panel cv2-express-inn" aria-label="Экспресс-профиль по ИНН">
+            <header className="cv2-panel-head">
+              <div>
+                <span className="cv2-eyebrow">БЫСТРЫЙ СТАРТ ПО ИНН · БЕЗ ВЫПИСОК</span>
+                <h2>{express.name}</h2>
+                <div className="cv2-home-identifiers">
+                  {express.inn && <span>ИНН {express.inn}</span>}
+                  {express.ogrn && <span>ОГРН {express.ogrn}</span>}
+                  {express.statusRu && <span>Статус: {express.statusRu}</span>}
+                  {express.registrationDate && <span>Регистрация: {express.registrationDate}</span>}
+                  {express.regionRu && <span>{express.regionRu}</span>}
+                </div>
+                {express.okvedRu && <p className="cv2-muted">ОКВЭД: {express.okvedRu}</p>}
+              </div>
+              <div className="cv2-home-actions">
+                {availableViews.includes('documents') && !readOnly && (
+                  <button type="button" className="cv2-btn cv2-btn-primary" onClick={() => choose('documents')}>
+                    Загрузить выписки 1С / XLSX <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </header>
+            {express.legalAlertsRu.map((a, i) => (
+              <p key={i} className="cv2-inline-notice">{a}</p>
+            ))}
+            {express.preliminaryFull ? (
+              <div className="cv2-home-guide-metrics">
+                <div className="cv2-home-guide-metric">
+                  <span>Выручка ({express.preliminaryFull.periodLabelRu})</span>
+                  <strong className="cv2-num">{express.preliminaryFull.revenueRub !== null ? money(express.preliminaryFull.revenueRub) : '—'}</strong>
+                </div>
+                <div className="cv2-home-guide-metric">
+                  <span>Чистая прибыль</span>
+                  <strong className="cv2-num">{express.preliminaryFull.netProfitRub !== null ? money(express.preliminaryFull.netProfitRub) : '—'}</strong>
+                </div>
+                {express.preliminaryFull.cccDays !== null && (
+                  <div className="cv2-home-guide-metric">
+                    <span>Финансовый цикл (CCC)</span>
+                    <strong className="cv2-num">{express.preliminaryFull.cccDays} дн.</strong>
+                  </div>
+                )}
+              </div>
+            ) : express.freeNoteRu ? (
+              <p className="cv2-muted">{express.freeNoteRu}</p>
+            ) : null}
+            {express.preliminaryFull && <p className="cv2-muted">{express.preliminaryFull.noteRu}</p>}
+            <ol className="cv2-express-checklist">
+              {express.checklist.map((item) => (
+                <li key={item.step} className={item.done ? 'cv2-step-done' : undefined}>
+                  <div>
+                    <strong>{item.step}. {item.titleRu}</strong>
+                    <small>{item.noteRu}</small>
+                  </div>
+                  {!item.done && item.actionView && availableViews.includes(item.actionView) && !readOnly && (
+                    <button type="button" className="cv2-btn" onClick={() => choose(item.actionView!)}>
+                      {item.actionLabelRu}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+        );
+      })()}
 
       <section className="cv2-kpi-strip" aria-label="Главные показатели">
         {kpis.map((item) => (

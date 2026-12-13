@@ -38,6 +38,26 @@ export type ClientReportModelV1={
  expertise?:PrescoreExpertiseV1;
  financingGuide?:import("./financing-guide.ts").FinancingGuideV1;
  financingGuideTeaser?:import("./financing-guide.ts").FinancingGuideTeaserV1;
+ /** Complete list of all active GLOBAL_STOP and CREDIT_RISK factors without top-5 truncation (FULL only). */
+ allActiveRisks?:PresentationFactorV1[];
+ /** Structured Debt Capacity V3 summary for PDF & AI (dual ceiling, DSCR/ICR, rate stress, collateral, group context). */
+ debtCapacitySummary?:{
+  bindingCeiling:string;
+  turnoverPrudentialMonthly:number|null;
+  profitabilityPrudentialMonthly:number|null;
+  monthlyProxyEbitda:number|null;
+  operatingMargin:number|null;
+  proFormaDscrPrudential:number|null;
+  proFormaIcr:number|null;
+  unsecuredMaxPrincipalPrudential:number|null;
+  securedAvailable:boolean;
+  securedMaxPrincipalPrudential:number|null;
+  securedAssetType:string|null;
+  rateStressScenarios:Array<{label:string;annualRatePercent:number;termMonths:number;maxPrincipalPrudential:number|null;proFormaDscrPrudential:number|null}>;
+  groupContextNoteRu:string|null;
+ };
+ /** Human-readable Russian notes about fallback sources, currency accounts, scale, and caveats (no raw codes). */
+ sourceNotesRu?:string[];
  analysisV3?:AnalysisV3Presentation;
  visual:ClientReportVisualV1;
  meta:{snapshot?:import("./decision-snapshot.ts").DecisionSnapshotV1;version:string;policyVersion:string;policyFingerprint:string;methodology:string;mode:'INTERNAL_PREVIEW'|'SAVED_ANALYSIS';entitlement:'FREE'|'FULL';asOfDate:string};

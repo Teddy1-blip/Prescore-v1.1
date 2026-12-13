@@ -13,6 +13,7 @@ import {CalendarSheetReview} from './calendar-sheet-review';
 import {CalendarEntries} from './calendar-entries';
 import {FinancialDynamics} from './financial-dynamics';
 import {label} from './credit-depth';
+import {hasPendingOcrDocuments,nextOcrPollDelayMs,OCR_POLL_TIMEOUT_MS} from '../../../lib/workspace/ocr-polling';
 import {numeric,Warnings} from './client-financials';
 import {Panel} from './client-insights';
 import {clientWorkspacePath} from '../../../lib/workspace/client-navigation';
@@ -125,6 +126,34 @@ export function CompanySources({view,choose,id,bankInn,bank,analysisId,model,ope
    recognize(company.id,pending.id,pending.ocr?.layout??'SINGLE').catch(e=>{if(mounted.current)setError((e as Error).message);}).finally(()=>{if(mounted.current)setBusy(false);});
    // eslint-disable-next-line react-hooks/exhaustive-deps
  },[profile,company,busy]);
+ const hadPendingOcr=useRef(false);
+ useEffect(()=>{
+  if(!company||!profile)return;
+  const pendingNow=hasPendingOcrDocuments(profile.sources,profile.reviews);
+  if(!pendingNow){
+   if(hadPendingOcr.current){hadPendingOcr.current=false;void onSourceChanged?.();}
+   return;
+  }
+  hadPendingOcr.current=true;
+  const startedAt=Date.now();
+  let attempt=0,timer:ReturnType<typeof setTimeout>|null=null,stopped=false;
+  const controller=new AbortController();
+  const tick=()=>{
+   if(stopped||Date.now()-startedAt>=OCR_POLL_TIMEOUT_MS)return;
+   timer=setTimeout(()=>{
+    if(stopped||!mounted.current||controller.signal.aborted)return;
+    if(typeof document!=='undefined'&&document.hidden){tick();return;}
+    attempt+=1;
+    setRevision(n=>n+1);
+    tick();
+   },nextOcrPollDelayMs(attempt));
+  };
+  const onVis=()=>{if(typeof document!=='undefined'&&!document.hidden&&!stopped){if(timer)clearTimeout(timer);setRevision(n=>n+1);tick();}};
+  if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVis);
+  tick();
+  return()=>{stopped=true;controller.abort();if(timer)clearTimeout(timer);if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVis);};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[company?.id,profile]);
  async function submit(action:'preview'|'save'){
   setBusy(true);setError('');setNotice('');
   try{
@@ -367,7 +396,7 @@ export function CompanySources({view,choose,id,bankInn,bank,analysisId,model,ope
    <ul className="pc-dossier-files">{profile.sources.map(s=>{
      const review=profile.reviews.find(item=>item.id===s.id);
      const state=review&&review.status!=='BUREAU_CONFIRMED'?(Object.keys(review.verified).length?'Есть подтверждённые поля':'Требуется проверка'):
-       ({READY:'Обработан',PROCESSING:'В обработке',EMPTY:'Без извлечённых данных',FAILED:'Ошибка обработки',STALE:'Требует обновления',NOT_REQUESTED:'Ожидает обработки'}[s.status]);
+       ({READY:'Распознано и учтено в расчёте',REVIEW:'Нужна проверка цифр',PROCESSING:'Идёт распознавание…',PENDING:'Идёт распознавание…',QUEUED:'Идёт распознавание…',EMPTY:'Без извлечённых данных',FAILED:'Ошибка обработки',ERROR:'Ошибка обработки',STALE:'Требует обновления',NOT_REQUESTED:'Ожидает обработки'}[s.status]??'Ожидает обработки');
      return <li key={s.id}><div>{s.documentId?<a href={'/api/documents?download='+encodeURIComponent(s.documentId)}>{s.name}</a>:<strong>{s.name}</strong>}
        <small>{labels[s.kind]??'Документ'} · получен {s.received.slice(0,10)}{s.from&&s.to&&' · период '+s.from+' — '+s.to}</small></div>
        {review?<a className="pc-source-state" href={dossierHref(company.id,'documents')+'#review-'+encodeURIComponent(s.id)}>{state} →</a>:<span className="pc-source-state">{state}</span>}

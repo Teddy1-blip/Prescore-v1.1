@@ -25,5 +25,16 @@ export function projectPrintBanking(model:WorkspaceModelV1):PrintBankingV1|null 
  }
  const facts:PrintBankingV1['facts']=(['grossInflow','grossOutflow','endingBalance','netCashFlow'] as const).map((key,i)=>({label:['Банковские поступления','Банковские списания','Остаток на конец периода','Чистое движение средств'][i],fact:{...b.bankingFacts[key]}}));
  facts.splice(2,0,{label:'Остаток на начало периода',fact:{value:null,unit:'RUB',status:'UNKNOWN',confidence:'UNKNOWN',periodFrom:null,periodTo:null}});
- return {periodFrom:b.sources.statements.periodFrom,periodTo:b.sources.statements.periodTo,fullMonths:model.full.canonical.debtCapacity.operatingBasis.fullMonthCount,facts,sourcePeriods};
+ const account51Reconciliation=(b.account51Reconciliation??[]).map(item=>({
+  periodFrom:item.period.cardFrom??null,
+  periodTo:item.period.cardTo??null,
+  account51Debit:item.inflow.card,
+  account51Credit:item.outflow.card,
+  statementDebit:item.inflow.bank,
+  statementCredit:item.outflow.bank,
+  status:item.status,
+  summaryRu:item.status==='AGREES'?'Обороты по карточке 51 счёта совпадают с банковской выпиской.':item.status==='DIFFERS'?'Выявлено расхождение оборотов между карточкой 51 счёта и банковской выпиской — требуется сверка.':item.status==='PERIOD_MISMATCH'?'Периоды карточки 51 счёта и банковской выписки не совпадают — сверка частичная.':'Карточка 51 счёта загружена без банковской выписки за тот же период.',
+ }));
+ const fallbackNotesRu=model.full.report.sourceNotesRu??[];
+ return {periodFrom:b.sources.statements.periodFrom,periodTo:b.sources.statements.periodTo,fullMonths:model.full.canonical.debtCapacity.operatingBasis.fullMonthCount,facts,sourcePeriods,...(account51Reconciliation.length?{account51Reconciliation}:{}),...(fallbackNotesRu.length?{fallbackNotesRu}:{})};
 }

@@ -69,8 +69,10 @@ export default async function ReportPage({searchParams}: {searchParams: Promise<
   return <PrintReport model={result.full.report} banking={projectPrintBanking(result)} realAnalysisId={query.analysisId}/>;
  }
  // Separate synthetic branch: real analysisId always takes the protected path above.
+ // Strictly blocked in production (NODE_ENV === 'production').
  if (query.lab) {
-  if (process.env.PRESCORE_BASE_URL?.replace(/\/$/, '') !== 'https://prescore-staging-dorogovab.amvera.io') notFound();
+  const {isReportFixtureAllowed} = await import('./fixture-gate.ts');
+  if (!isReportFixtureAllowed('lab')) notFound();
   const user = await requireApiUser();
   if (!user) redirect('/login?returnTo=' + encodeURIComponent('/dashboard/report-v2?lab=' + encodeURIComponent(query.lab)));
   const {businessCatalog, loadBusiness} = await import('../../../lib/credit-engine/credit-lab/business-corpus.mjs');
@@ -86,7 +88,8 @@ export default async function ReportPage({searchParams}: {searchParams: Promise<
   return query.print === '1' ? <>{banner}<PrintReport model={model}/></> : <AnalysisV3 model={model} labId={query.lab}/>;
  }
  if (query.sample) {
-  if (process.env.PRESCORE_INTERNAL_REPORT_PREVIEW !== '1') notFound();
+  const {isReportFixtureAllowed} = await import('./fixture-gate.ts');
+  if (!isReportFixtureAllowed('sample')) notFound();
   const fixtures = (await import('../../../tests/fixtures/client-report/preview-models.json')).default as unknown as Record<string, ClientReportModelV1>;
   const model = fixtures[query.sample]; if (!model) notFound();
   return query.print === '1' ? <PrintReport model={model}/> : <AnalysisV3 model={model} labId={query.lab}/>;
