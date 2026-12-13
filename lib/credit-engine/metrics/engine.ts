@@ -741,12 +741,12 @@ export function buildBankStatementMetricsV2(input: MetricsEngineInput): { metric
       const externalInList = externalIn.transactions;
       const externalOutList = externalOut.transactions;
       for (const tx of externalInList) {
-        if (!tx.bookingDate) continue;
-        inflowByDate.set(tx.bookingDate, (inflowByDate.get(tx.bookingDate) ?? 0) + tx.amount);
+        if (!tx.date) continue;
+        inflowByDate.set(tx.date, (inflowByDate.get(tx.date) ?? 0) + tx.amount);
       }
       for (const tx of externalOutList) {
-        if (!tx.bookingDate) continue;
-        outflowByDate.set(tx.bookingDate, (outflowByDate.get(tx.bookingDate) ?? 0) + tx.amount);
+        if (!tx.date) continue;
+        outflowByDate.set(tx.date, (outflowByDate.get(tx.date) ?? 0) + tx.amount);
       }
       const nextDayIso = (iso: string): string => {
         const ms = Date.parse(`${iso}T00:00:00Z`);
