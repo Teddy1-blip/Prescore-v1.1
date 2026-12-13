@@ -55,7 +55,9 @@ function makeCanonicalBundle({ extraRiskCount = 8 } = {}) {
   const company = { name: "ООО Синхрон", inn: base.riskAssessment.companyInn };
   const financingGuide = buildFinancingGuide({ asOfDate: base.asOfDate, bankMetrics: bm, debtCapacity, productSelection });
   const reconciliation = buildReconciliation({ companyInn: company.inn, asOfDate: base.asOfDate });
-  reconciliation.warnings = [...(reconciliation.warnings ?? []), "BANK_XLSX_SUPERSEDED_BY_TXT", "FOREIGN_CURRENCY_ACCOUNT_SKIPPED"];
+  if (base.riskAssessment.facts[0]) {
+    base.riskAssessment.facts[0].warnings = [...(base.riskAssessment.facts[0].warnings ?? []), "BANK_XLSX_SUPERSEDED_BY_TXT", "FOREIGN_CURRENCY_ACCOUNT_SKIPPED"];
+  }
   const reportInput = { ...base, debtCapacity, productSelection, recommendationSet, actionPlan, explainability, company };
   const fullRaw = buildClientReportModel(reportInput, { entitlement: "FULL", mode: "SAVED_ANALYSIS" });
 
