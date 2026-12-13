@@ -90,12 +90,22 @@ export async function GET(request: Request) {
       },
     });
 
-    if (model.state === "NOT_FOUND") {
-      return Response.json({ error: "Анализ не найден" }, { status: 404, headers: noStoreHeaders });
+    if (model.state === "NOT_FOUND" || model.state === "UNAVAILABLE" || !("basic" in model)) {
+      return Response.json(
+        { error: model.state === "NOT_FOUND" ? "Анализ не найден" : "Модель досье временно недоступна" },
+        { status: model.state === "NOT_FOUND" ? 404 : 503, headers: noStoreHeaders },
+      );
     }
 
     // Load original uploaded documents for this company/analysis (read-only).
-    const docRows = await db
+    const docQueryDb = runtime.DB as unknown as {
+      prepare: (query: string) => {
+        bind: (...values: unknown[]) => {
+          all: <T = unknown>() => Promise<{ results?: T[] }>;
+        };
+      };
+    };
+    const docRows = await docQueryDb
       .prepare("SELECT id, category, file_name, content_base64, storage_key, created_at FROM client_documents WHERE company_inn = ? AND (analysis_id = ? OR analysis_id = '') ORDER BY created_at DESC LIMIT 50")
       .bind(access.row.companyInn, analysisId)
       .all<{ id: string; category: string; file_name: string; content_base64: string; storage_key: string; created_at: string }>();
