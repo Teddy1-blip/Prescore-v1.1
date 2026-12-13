@@ -135,10 +135,14 @@ export async function GET(request: Request) {
       });
     }
 
+    const includeValuationRaw = (params.get("includeValuation") ?? "").trim().toLowerCase();
+    const includeValuation = (includeValuationRaw === "1" || includeValuationRaw === "true") && (tier === "FULL" || isAdmin);
+
     const pack = await buildDossierPackZip({
       model,
       documents,
       includeBrokerRouting: isAdmin || isAssignedAgent,
+      includeValuation,
     });
 
     const bodyBytes = new Uint8Array(pack.bytes);

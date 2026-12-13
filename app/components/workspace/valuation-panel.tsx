@@ -116,7 +116,7 @@ export function BusinessValuationPanel({
             <span className="cv2-eyebrow">АНАЛИТИЧЕСКИЙ ИНВЕСТИЦИОННЫЙ ОРИЕНТИР</span>
             <h2>{publicText(valuation.statusLabelRu)}</h2>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <span className="cv2-tag cv2-tag-neutral">
               {publicText(valuation.sector.sectorLabelRu)}
               {valuation.sector.okvedCode ? ` · ОКВЭД ${valuation.sector.okvedCode}` : ""}
@@ -132,6 +132,25 @@ export function BusinessValuationPanel({
             >
               {publicText(valuation.confidenceLabelRu)}
             </span>
+            {valuation.status !== "INSUFFICIENT_DATA" && (
+              <>
+                <a
+                  className="cv2-btn cv2-btn-primary"
+                  href={`/dashboard/investor-teaser?analysisId=${encodeURIComponent(model.analysisId)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Инвест-тизер (PDF)
+                </a>
+                <a
+                  className="cv2-btn"
+                  href={`/api/dossier-pack?analysisId=${encodeURIComponent(model.analysisId)}&includeValuation=1`}
+                  download
+                >
+                  Инвест-пакет (ZIP)
+                </a>
+              </>
+            )}
           </div>
         </header>
 

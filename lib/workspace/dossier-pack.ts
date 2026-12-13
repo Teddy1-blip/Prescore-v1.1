@@ -3,6 +3,7 @@ import type { WorkspaceModelV1 } from "./model.ts";
 import type { BrokerRoutingDecisionV1 } from "../credit-engine/contracts/broker-routing.ts";
 import { evaluateBrokerRouting } from "../credit-engine/production/broker-routing.ts";
 import { publicText } from "../credit-engine/client-report/copy.ts";
+import { buildInvestorTeaserModel, formatInvestorTeaserText } from "./investor-teaser.ts";
 
 export type DossierPackDocumentInputV1 = {
   id: string;
@@ -32,6 +33,8 @@ export type DossierPackManifestV1 = {
   companyName: string;
   analysisId: string;
   routingLane: BrokerRoutingDecisionV1["lane"] | null;
+  valuationIncluded: boolean;
+  investorTeaserFile: string | null;
   includedDocumentCount: number;
   missingDocumentCount: number;
   documents: DossierPackManifestItemV1[];
@@ -43,6 +46,7 @@ export type DossierPackInputV1 = {
   routing?: BrokerRoutingDecisionV1 | null;
   documents?: DossierPackDocumentInputV1[];
   includeBrokerRouting?: boolean;
+  includeValuation?: boolean;
   asOfDate?: string;
 };
 
@@ -201,7 +205,7 @@ async function createZipBytes(entries: Record<string, Uint8Array>): Promise<Uint
 export async function buildDossierPackZip(
   input: DossierPackInputV1,
 ): Promise<{ fileName: string; bytes: Uint8Array; manifest: DossierPackManifestV1 }> {
-  const { model, includeBrokerRouting = false } = input;
+  const { model, includeBrokerRouting = false, includeValuation = false } = input;
   const companyInn = model.basic.analysis.company.inn || "unknown";
   const companyName = model.basic.analysis.company.name || `Компания ИНН ${companyInn}`;
   const dateStr = (input.asOfDate ?? model.full?.report.meta.asOfDate ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
@@ -210,6 +214,8 @@ export async function buildDossierPackZip(
 
   const report = model.full?.report ?? null;
   const canonical = model.full?.canonical ?? null;
+  const investorTeaser = includeValuation ? buildInvestorTeaserModel(model) : null;
+  const valuationIncluded = Boolean(includeValuation && model.entitlement === "FULL" && report?.businessValuation && investorTeaser);
 
   let routing: BrokerRoutingDecisionV1 | null = input.routing ?? null;
   if (!routing && canonical) {
@@ -245,6 +251,7 @@ export async function buildDossierPackZip(
     account51Reconciliation: model.basic.account51Reconciliation ?? [],
     sourceNotesRu: report?.sourceNotesRu ?? [],
     ...(includeBrokerRouting && routing ? { brokerRouting: routing } : {}),
+    ...(valuationIncluded && report?.businessValuation ? { businessValuation: report.businessValuation } : {}),
   });
 
   const summaryLines: string[] = [
@@ -348,6 +355,8 @@ export async function buildDossierPackZip(
     .filter((item) => item.status === "MISSING")
     .map((item) => item.labelRu);
 
+  const investorTeaserFile = valuationIncluded && investorTeaser ? "03_investor_teaser.txt" : null;
+
   const manifest: DossierPackManifestV1 = {
     version: "PRESCORE-DOSSIER-PACK-1.0.0",
     generatedAt: dateStr,
@@ -355,6 +364,8 @@ export async function buildDossierPackZip(
     companyName,
     analysisId: model.analysisId,
     routingLane: includeBrokerRouting && routing ? routing.lane : null,
+    valuationIncluded,
+    investorTeaserFile,
     includedDocumentCount: manifestDocs.filter((d) => d.included).length,
     missingDocumentCount: manifestDocs.filter((d) => !d.included).length,
     documents: manifestDocs,
@@ -364,6 +375,9 @@ export async function buildDossierPackZip(
   entries["00_passport_summary.json"] = encoder.encode(JSON.stringify(passportSummary, null, 2) + "\n");
   entries["01_passport_summary.txt"] = encoder.encode(summaryLines.join("\n") + "\n");
   entries["02_manifest.json"] = encoder.encode(JSON.stringify(manifest, null, 2) + "\n");
+  if (investorTeaserFile && investorTeaser) {
+    entries[investorTeaserFile] = encoder.encode(formatInvestorTeaserText(investorTeaser));
+  }
 
   const bytes = await createZipBytes(entries);
   return { fileName, bytes, manifest };
