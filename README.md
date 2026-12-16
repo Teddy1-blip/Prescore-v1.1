@@ -1,108 +1,375 @@
-# vinext-starter
+# Прескор
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+Прескор — веб-платформа для оценки кредитной готовности малого и среднего бизнеса. Она объединяет загрузку банковских выписок, анализ финансовых показателей, выявление рисков, подбор подходящих финансовых продуктов и CRM-сценарии для клиента, агента и администратора.
 
-## Prerequisites
+Платформа рассчитана на подготовительную аналитическую работу: структуру и качество данных, долговую нагрузку, ликвидность, налоговые показатели, контрагентов, кредитную историю, планы улучшения и маршруты обращения. Прескор не заменяет решение банка или кредитного партнера.
 
-- Node.js `>=22.13.0`
-- Linux with `flock`, `curl`, and GNU `timeout`
+> Прескор не является банком, кредитным бюро или гарантией одобрения. Расчеты и рекомендации являются аналитическими и требуют проверки перед передачей банку или другому финансовому партнеру.
 
-## Sites Lifecycle
+## Что делает Прескор
 
-The Sites lifecycle CLI runs the locked dependency install before returning this checkout. Edit the source under `app/`, then checkpoint when a coherent milestone is ready to inspect or share. The remote Sites builder runs `npm run build` against the pushed commit. Do not repeat install or build as a normal pre-checkpoint step.
+### Для владельца или финансового директора
 
-This starter does not use `wrangler.jsonc`.
+- загружает до 30 банковских выписок формата 1CClientBankExchange;
+- распознает компанию, банк, счета и период выписки;
+- нормализует и классифицирует входящие и исходящие операции;
+- рассчитывает обороты, чистый денежный поток, налоги и долговые платежи;
+- показывает концентрацию контрагентов и показатели ликвидности;
+- выявляет риски и стоп-факторы;
+- предлагает план улучшений на 7 / 30 / 60 дней;
+- позволяет экспортировать данные в Excel;
+- ведет заявки в банки и обмен документами;
+- предоставляет «Кредитного аналитика» на локальных правилах или через внешний LLM-провайдер.
 
-`install:ci` is intentionally a single, non-retrying `npm ci`. It refuses a concurrent install for the same project, consumes a matching image-seeded npm cache with `--prefer-offline` while retaining registry fallback for a missing cache object, otherwise downloads and verifies the complete vinext tarball recorded in `package-lock.json`, limits npm to one socket, and terminates a stalled install. `build` applies a short timeout and then validates the Sites artifact. These helpers target Linux and use GNU `timeout`; they are not native macOS scripts.
+### Для агента
 
-Scripts that need writable project-scoped home, npm, XDG, and temporary paths use `scripts/sites-env.sh`. The `dev` and `start` scripts honor the caller's runtime environment and keep Wrangler logs inside the checkout. The generated `.sites-runtime/` directory is disposable and ignored by Git.
+- создает реферальные ссылки;
+- принимает и квалифицирует лиды;
+- ведет воронку заявок;
+- привязывает клиента и анализ к заявке;
+- показывает банк, продукт, сумму и статус обработки;
+- ведет переписку и прикрепляет документы;
+- может работать с сетью клиентов под куратором.
 
-## Included Shape
+### Для администратора
 
-- edit site code under `app/`
-- `app/chatgpt-auth.ts` provides optional dispatch-owned ChatGPT sign-in helpers
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/index.ts` reads the D1 binding from the Cloudflare Worker environment
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
+- управляет модулями платформы;
+- включает или отключает отдельные показатели;
+- просматривает и редактирует сделки и заявки;
+- назначает ответственных;
+- управляет подписками и доступом FULL;
+- загружает справочные данные и БКИ;
+- ведет документы, сообщения и аудит изменений.
 
-## Workspace Auth Headers
+## Текущий статус функций
 
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
+| Функция | Статус |
+|---|---|
+| Импорт банковских выписок | Реализован |
+| Нормализация и классификация транзакций | Реализована |
+| Базовые показатели и скоринг | Реализованы |
+| Кабинеты клиента, агента и администратора | Реализованы |
+| Cloudflare D1 и тарифные права | Реализованы |
+| Загрузка и хранение документов | Реализована |
+| Кредитный аналитик на локальных правилах | Реализован |
+| Кредитный аналитик через LLM | Опционально через переменные окружения |
+| Профиль компании и БФО из Чекко | Интеграция реализована |
+| БКИ и кредитный портфель | Реализованы отдельные сценарии |
+| Risk, Context, Index, Readiness и другие блоки | Реализованы как SHADOW-модули |
+| Автоматическое решение банка | Не реализовано |
+| Калибровка PD или вероятности одобрения | Не реализована |
+| Прямая отправка заявки партнеру | Требует отдельной интеграции и согласия |
+| Готовый production-платежный шлюз | Не является основной функцией шаблона |
 
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
+SHADOW-модули не заменяют основной анализ до отдельного решения о миграции. Они вычисляют дополнительные канонические результаты и имеют fail-close поведение: при ошибке upstream-данных или контракта модуль возвращает warning и не изменяет legacy-результат.
 
-Treat the full name as optional and fall back to email when it is absent:
+## Пользовательские сценарии
 
-```tsx
-import { headers } from "next/headers";
+### Авторизация
 
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
+Авторизация основана на SIWC/Sign in with ChatGPT и заголовках хостинга. Адреса `/login`, `/dashboard`, `/agent` и `/admin` используют идентификатор пользователя.
 
-  const displayName = fullName ?? email;
-  // ...
-}
+- обычный пользователь получает кабинет клиента;
+- назначенный агент получает доступ к своим лидам и заявкам;
+- администратор определяется проверкой учетной записи на сервере.
+
+### Анализ выписки
+
+Пользователь загружает один или несколько `.txt`-файлов. Запрос ограничен следующими правилами:
+
+- максимум 30 файлов;
+- максимум 60 МБ суммарного текста;
+- распознавание формата до начала расчета;
+- SHA-256 хэш для идентификации источника.
+
+Далее выполняются screening выписки, нормализация транзакций, агрегирование показателей и запуск доступных shadow-модулей. Анализ сохраняется и привязывается к учетной записи и ИНН компании.
+
+### FREE и FULL
+
+Доступ определяется таблицей `analysis_entitlements`:
+
+- `FREE` содержит базовые агрегаты и ограниченный набор фактов;
+- подробные риски и рекомендации скрываются в projection FREE;
+- `FULL` предоставляет расширенный анализ;
+- администратор может читать анализы и управлять доступом;
+- FULL может выдаваться оплаченным заказом, подпиской или административной активацией.
+
+FREE — это ограниченная проекция данных для конкретного пользователя, а не отдельная неверная или неполная система расчета.
+
+### Заявки и документы
+
+Пользователь прикрепляет документы к заявке и ведет переписку внутри приложения. Агент или администратор меняют статус и следующее действие. Согласие на передачу результата хранится отдельными флагами.
+
+## Технологический стек
+
+- **Vinext** — серверная адаптация приложения;
+- **Next.js 16** — маршрутизация и server-side/client-side страницы;
+- **React 19** — интерфейс;
+- **Vite 8** — сборка и локальная разработка;
+- **Cloudflare Workers** — runtime;
+- **Cloudflare D1** — хранилище SQLite;
+- **Drizzle ORM / Drizzle Kit** — схема и миграции;
+- **TypeScript** — приложение и аналитические движки;
+- **Lucide React** — пиктограммы;
+- **Node.js test runner** — unit и regression-тесты.
+
+Внешние интеграции:
+
+- Чекко — профиль компании и финансовые данные;
+- DeepSeek-compatible API — опциональный provider AI-аналитика;
+- SIWC/ChatGPT sign-in — идентификация пользователя;
+- Cloudflare ASSETS/IMAGES — статические ресурсы и оптимизация изображений;
+- Amvera — вариант production-доставки по Git workflow.
+
+## Структура проекта
+
+```text
+app/
+  page.tsx                 Публичная landing page
+  dashboard/               Кабинет клиента
+  agent/                   Кабинет агента
+  agents/                  Публичные поверхности агентов
+  admin/                   Кабинет администратора
+  api/                     HTTP API
+  report/[id]/             Отчет и печатное представление
+  offer/                   Оформление предложения
+
+lib/
+  prescore.ts              Core анализа выписок
+  entitlements.ts          FREE/FULL и платежные права
+  credit-engine/           Нормализация, скоринг и shadow-движки
+  excel-export.ts          Экспорт в Excel
+  quarterly-report.ts      Квартальная отчетность
+  ai-credit-analyst.ts     Локальный и внешний режим аналитика
+  checko-profile.ts        Интеграция профиля компании
+
+db/
+  schema.ts                Таблицы Drizzle
+  index.ts                 Подключение D1
+
+drizzle/
+  migrations/              SQL-миграции
+  meta/                    Метаданные миграций
+
+tests/
+  *.test.mjs               Модульные и golden-тесты
+  fixtures/                Фикстуры аналитических движков
+
+docs/
+  BLOCK*.md                Спецификации блоков
+
+scripts/
+  build-verified.sh        Проверенная сборка
+  validate-artifact.sh     Проверка artifact
+  *-lab.mjs                Лаборатории движков
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+## Поток анализа
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+```text
+Банковская выписка
+  -> screening и проверка формата
+  -> нормализация транзакций
+  -> классификация операций
+  -> агрегированные показатели
+  -> legacy analysis
+  -> optional SHADOW-движки
+  -> FREE/FULL projection
+  -> dashboard / report / API
+```
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+Модули credit engine включают:
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+- Transaction Normalization и Deduplication;
+- Economic Transaction Classification;
+- Bank Statement Metrics V2;
+- Financial Statement Analysis;
+- Cross-source Reconciliation;
+- Credit Portfolio;
+- Risk Engine;
+- Context / Case Engine;
+- Prescore Index;
+- Financing Readiness;
+- Credit Assessment;
+- Debt Capacity;
+- Product Selection;
+- Recommendations;
+- 7 / 30 / 60 Action Plan;
+- Explainability Engine.
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+Спецификации находятся в [`docs/`](docs/).
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
+## Требования
 
-## Diagnostic Commands
+- Node.js `>=22.13.0`;
+- npm;
+- Linux-подобная среда для install/build/helper-скриптов;
+- Cloudflare D1 binding `DB`;
+- runtime для Cloudflare/Vinext;
+- опционально: API-ключ Чекко и DeepSeek-compatible provider.
 
-- `npm run install:ci`: perform the one bounded lockfile install
-- `npm run dev`: start the Vite/Vinext development server
-- `npm run build`: build and validate the deployable Sites artifact
-- `npm run start`: start the built Vinext application
-- `npm test`: build, validate, and verify the rendered development-preview metadata
-- `npm run validate:artifact`: recheck an existing artifact's manifest and ESM `default.fetch` export
-- `npm run db:generate`: generate Drizzle migrations after schema changes
+На Windows полная проверка скриптов удобнее в WSL или CI-среде. Скрипты используют `flock`, `curl` и GNU `timeout`.
 
-Use build and validation commands for targeted diagnosis after a remote failure, not as part of the normal checkpoint path.
+## Локальный запуск
 
-The timeout defaults can be overridden for a controlled canary with `SITES_INSTALL_TIMEOUT`, `SITES_INSTALL_KILL_AFTER`, `SITES_BUILD_TIMEOUT`, and `SITES_BUILD_KILL_AFTER`. A timeout fails the command; the helpers never retry an unchanged install or build.
+```bash
+npm ci
+npm run dev
+```
 
-## Learn More
+Для сборки и запуска:
 
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+```bash
+npm run build
+npm run start
+```
+
+Конфигурация локального D1 описана в `.openai/hosting.json`; привязка называется `DB`.
+
+## Переменные и секреты
+
+Секреты задаются инфраструктурой hosting/runtime и не должны попадать в репозиторий.
+
+| Переменная или binding | Назначение |
+|---|---|
+| `DB` | Binding Cloudflare D1 |
+| `ASSETS` | Доступ к статическим ресурсам Worker |
+| `IMAGES` | Cloudflare image optimization |
+| `CHECKO_API_KEY` | Доступ к API Чекко |
+| `DEEPSEEK_API_KEY` | Ключ LLM-провайдера |
+| `DEEPSEEK_MODEL` | Название модели |
+| `DEEPSEEK_BASE_URL` | OpenAI-compatible endpoint |
+| `AI_QUESTIONS_PER_DAY` | Суточный лимит вопросов |
+| `AI_QUESTIONS_PER_MINUTE` | Минутный лимит вопросов |
+
+Без `DEEPSEEK_API_KEY` или `DEEPSEEK_MODEL` AI-аналитик использует детерминированный локальный режим. При обращении к внешнему provider используется sanitized credit context.
+
+## Работа с базой данных
+
+Схема находится в `db/schema.ts`. Генерация миграций:
+
+```bash
+npm run db:generate
+```
+
+Основные группы таблиц:
+
+- `analyses` и `analysis_entitlements`;
+- `deals`;
+- `checko_profiles`;
+- `agent_leads`, `agent_accounts`, `agent_applications`, `agent_prospects`;
+- `application_messages` и `application_status_history`;
+- `client_documents`;
+- `subscriptions`, `payments`, `payment_orders`;
+- `module_settings` и `control_settings`;
+- `ai_conversations`, `ai_messages`, `ai_usage`;
+- `audit_log`.
+
+Часть API-схем создается автоматически при первом вызове. Перед разворачиванием следует проверить миграции и provisioning D1.
+
+## Основные команды
+
+| Команда | Назначение |
+|---|---|
+| `npm run dev` | Development-сервер Vinext/Vite |
+| `npm run build` | Проверенная сборка и validation artifact |
+| `npm run start` | Запуск собранного приложения |
+| `npm test` | Сборка и полный Node test runner |
+| `npm run lint` | Проверка ESLint |
+| `npm run validate:artifact` | Повторная проверка manifest/export |
+| `npm run db:generate` | Генерация Drizzle миграций |
+| `npm run credit-lab` | Запуск credit lab |
+
+Отдельные лаборатории:
+
+```bash
+node --experimental-strip-types scripts/credit-lab.mjs
+node --experimental-strip-types scripts/recommendation-lab.mjs
+node --experimental-strip-types scripts/action-plan-lab.mjs
+node --experimental-strip-types scripts/explainability-lab.mjs
+```
+
+## Тестирование
+
+Полный набор тестов:
+
+```bash
+npm test
+```
+
+Отдельные тесты:
+
+```bash
+node --experimental-strip-types --test tests/prescore-index-v1.test.mjs
+node --experimental-strip-types --test tests/explainability-v1.test.mjs
+node --experimental-strip-types --test tests/recommendations-v1.test.mjs
+node --experimental-strip-types --test tests/action-plan-v1.test.mjs
+node --experimental-strip-types --test tests/risk-engine-v1.test.mjs
+```
+
+Тесты используют synthetic fixtures и golden-fingerprint. Они проверяют детерминированность, неизменяемость входов, lineage источников, confidence и копии рекомендаций.
+
+Набор тестов охватывает нормализацию транзакций, сверку источников, финансовый анализ, БКИ, credit policy, risk engine, debt capacity, product selection, readiness, recommendations, action plan и explainability.
+
+## HTTP API
+
+Основные маршруты:
+
+| Маршрут | Назначение |
+|---|---|
+| `/api/analysis` | Запуск и сохранение анализа выписки |
+| `/api/workspace` | Данные кабинета и заявки клиента |
+| `/api/documents` | Загрузка и получение документов |
+| `/api/source-documents` | Исходные документы анализа |
+| `/api/checko` | Профиль и финансовые данные Чекко |
+| `/api/conclusion` | Заключение по анализу |
+| `/api/offers` | Продукты и варианты маршрутов |
+| `/api/orders` | Создание и просмотр payment orders |
+| `/api/ai-analyst` | Кредитный аналитик |
+| `/api/agent` | Лиды, заявки и кабинет агента |
+| `/api/admin` | Административные операции |
+| `/api/communications` | Сообщения по заявкам |
+| `/api/modules` | Статус модулей и контрольных показателей |
+| `/api/agent/prospects` | Проспекты и агентские данные |
+
+Методы и форматы запросов описаны в `app/api/**/route.ts`.
+
+## Источники данных
+
+- выписки 1CClientBankExchange;
+- бухгалтерские и финансовые показатели;
+- квартальная отчетность;
+- профиль и финансовые данные Чекко;
+- БКИ и кредитный портфель;
+- юридические контекстные факты;
+- транзакции и контрагенты;
+- данные и документы, загруженные пользователем.
+
+Неполные и противоречивые источники не превращаются в однозначный негативный вывод.
+
+## Безопасность и ограничения данных
+
+- API защищено идентификатором ChatGPT/SIWC;
+- обычный пользователь получает доступ только к своим анализам;
+- администратор и назначенный агент имеют расширенный доступ;
+- данные и ИНН используются для привязки записей;
+- внешний AI-provider получает sanitized credit context;
+- персональные идентификаторы удаляются из пользовательского вопроса;
+- production-секреты не должны храниться в исходниках;
+- pure SHADOW-модули не используют сеть и БД;
+- отсутствующие или некорректные upstream-данные обрабатываются fail-close.
+
+## Развертывание
+
+Проект собирается Vinext/Vite и запускается в Cloudflare-compatible runtime. Репозиторий содержит workflow ручного production-развертывания на Amvera с проверкой точного SHA.
+
+Перед production-развертыванием отдельно подтвердите:
+
+- target branch и source SHA;
+- наличие D1 binding `DB`;
+- миграции и backup базы;
+- secrets для Чекко и AI-provider;
+- production-секреты Amvera;
+- план отката.
+
+Workflow находится в `.github/workflows/amvera-production.yml`.
